@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>和美海岛生态修复成效大屏</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <header class="header">
+            <div class="header-bg"></div>
+            <div class="header-content">
+                <div class="header-left">
+                    <div class="time-display">
+                        <span id="currentDate"></span>
+                        <span id="currentTime"></span>
+                    </div>
+                </div>
+                <div class="header-center">
+                    <h1 class="main-title">和美海岛生态修复成效大屏</h1>
+                    <div class="subtitle-carousel">
+                        <span id="subtitle" class="subtitle active">岸线修复 · 重塑黄金海岸</span>
+                        <span class="subtitle">植被恢复 · 构建生态屏障</span>
+                        <span class="subtitle">文旅产业 · 赋能海岛振兴</span>
+                        <span class="subtitle">绿色能源 · 点亮蔚蓝未来</span>
+                    </div>
+                </div>
+                <div class="header-right">
+                    <div class="time-range-switch">
+                        <button class="range-btn active" data-range="1">近一年</button>
+                        <button class="range-btn" data-range="3">近三年</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <section class="panel panel-left">
+                <div class="card card-shoreline">
+                    <div class="card-header">
+                        <span class="card-title">砂质岸线修复进度</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="shorelineChart" class="chart-container"></div>
+                    </div>
+                </div>
+                <div class="card card-vegetation">
+                    <div class="card-header">
+                        <span class="card-title">全域植被恢复成活率</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="vegetationChart" class="chart-container"></div>
+                    </div>
+                </div>
+                <div class="card card-electricity">
+                    <div class="card-header">
+                        <span class="card-title">富余绿电输往陆地</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="electricity-display">
+                            <div class="electricity-icon">⚡</div>
+                            <div class="electricity-value">
+                                <span id="electricityNumber" class="electricity-number">0</span>
+                                <span class="electricity-unit">万 kWh</span>
+                            </div>
+                            <div class="electricity-label">累计输出</div>
+                            <div class="electricity-trend">
+                                <span class="trend-up">↑</span>
+                                <span id="electricityGrowth">本月增长 +12.8%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel panel-center">
+                <div class="map-container">
+                    <div class="map-header">
+                        <span class="map-title">大陈岛生态修复分布示意</span>
+                        <div class="map-legend">
+                            <div class="legend-item">
+                                <span class="legend-dot excellent"></span>
+                                <span>优</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-dot good"></span>
+                                <span>良</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-dot normal"></span>
+                                <span>一般</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-dot poor"></span>
+                                <span>待改善</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="islandMap" class="map-wrapper"></div>
+                    <div class="map-stats">
+                        <div class="stat-item">
+                            <div class="stat-value" id="totalShoreline">0</div>
+                            <div class="stat-label">累计修复岸段(段)</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="totalLength">0</div>
+                            <div class="stat-label">修复总长度(km)</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="totalArea">0</div>
+                            <div class="stat-label">恢复植被(万㎡)</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="totalSites">0</div>
+                            <div class="stat-label">景点点位(个)</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel panel-right">
+                <div class="card card-tourist">
+                    <div class="card-header">
+                        <span class="card-title">各片区客流承载与实时在场</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="touristChart" class="chart-container"></div>
+                    </div>
+                </div>
+                <div class="card card-business">
+                    <div class="card-header">
+                        <span class="card-title">民宿餐饮近三年新增</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="businessChart" class="chart-container"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="detailModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">岸段修复工程明细</h2>
+                <button class="modal-close" id="modalClose">×</button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <script src="data.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
