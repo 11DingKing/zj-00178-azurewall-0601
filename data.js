@@ -1,4 +1,11 @@
 const STORAGE_KEY = "island_restoration_data_v1";
+const UI_STATE_KEY = "island_restoration_ui_state_v1";
+
+const TARGET_THRESHOLDS = {
+  survivalRate: 85,
+  sandProgress: 70,
+  touristCapacity: 80,
+};
 
 const SHORELINE_NAMES = [
   "下大陈南沙滩岸段",
@@ -61,7 +68,62 @@ function formatDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-function generateShorelines() {
+function formatMonth(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+function generateMonthList(years) {
+  const months = years * 12;
+  const list = [];
+  const now = new Date();
+  for (let i = months - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    list.push(formatMonth(d));
+  }
+  return list;
+}
+
+function getEffectFromScore(score) {
+  if (score >= 85) return "excellent";
+  if (score >= 70) return "good";
+  if (score >= 55) return "normal";
+  return "poor";
+}
+
+function generateShorelineMonthly(months, startIdx, baseScore) {
+  const series = [];
+  let survival = baseScore * 0.4;
+  let sandProgress = rand(5, 20);
+  for (let i = 0; i < months; i++) {
+    const isStarted = i >= startIdx;
+    if (isStarted) {
+      survival = Math.min(99, survival + rand(0.8, 2.8) + (Math.random() < 0.08 ? -rand(1, 3) : 0));
+      sandProgress = Math.min(100, sandProgress + rand(1.5, 4.5));
+    }
+    const effectScore = survival * 0.5 + sandProgress * 0.3 + rand(5, 15);
+    series.push({
+      survivalRate: parseFloat(survival.toFixed(1)),
+      sandProgress: parseFloat(sandProgress.toFixed(1)),
+      effectScore: parseFloat(Math.min(99, Math.max(30, effectScore)).toFixed(1)),
+      effect: getEffectFromScore(Math.min(99, Math.max(30, effectScore))),
+    });
+  }
+  return series;
+}
+
+function generateAreaMonthly(months) {
+  const series = [];
+  for (let i = 0; i < months; i++) {
+    series.push({
+      capacityUsage: parseFloat(rand(35, 95).toFixed(1)),
+    });
+  }
+  return series;
+}
+
+function generateShorelines(months) {
   const shorelines = [];
   for (let i = 0; i < SHORELINE_NAMES.length; i++) {
     const length = rand(0.8, 3.2);
@@ -69,7 +131,10 @@ function generateShorelines() {
     const radius = rand(0.28, 0.42);
     const cx = 0.5 + Math.cos(angle) * radius;
     const cy = 0.5 + Math.sin(angle) * radius * 0.75;
-    const effect = EFFECT_LEVELS[randInt(0, 3)];
+    const baseScore = rand(60, 95);
+    const startIdx = randInt(0, Math.floor(months * 0.5));
+    const monthly = generateShorelineMonthly(months, startIdx, baseScore);
+    const latest = monthly[monthly.length - 1];
     const sandVolume = rand(2, 18);
     const startDate = new Date(2023, randInt(0, 8), randInt(1, 28));
     const stages = randInt(2, 4);
@@ -96,16 +161,9 @@ function generateShorelines() {
       name: SHORELINE_NAMES[i],
       length: parseFloat(length.toFixed(2)),
       sandVolume: parseFloat(sandVolume.toFixed(1)),
-      effect: effect,
-      effectScore:
-        effect === "excellent"
-          ? rand(90, 98)
-          : effect === "good"
-            ? rand(75, 89)
-            : effect === "normal"
-              ? rand(60, 74)
-              : rand(40, 59),
-      vegetationCoverage: parseFloat(rand(65, 96).toFixed(1)),
+      effect: latest.effect,
+      effectScore: latest.effectScore,
+      vegetationCoverage: latest.survivalRate,
       investment: randInt(800, 3500),
       startDate: formatDate(startDate),
       timeline: timeline,
@@ -122,6 +180,7 @@ function generateShorelines() {
       cx: cx,
       cy: cy,
       points: generateShorelinePoints(cx, cy),
+      monthly: monthly,
     });
   }
   return shorelines;
@@ -160,20 +219,30 @@ function generateSites() {
   return sites;
 }
 
-function generateShorelineTrend(years) {
-  const months = years * 12;
+function generateAreas(months) {
+  const areas = [];
+  for (let i = 0; i < AREA_NAMES.length; i++) {
+    areas.push({
+      id: "area_" + i,
+      name: AREA_NAMES[i],
+      capacity: randInt(800, 3500),
+      monthly: generateAreaMonthly(months),
+    });
+  }
+  return areas;
+}
+
+function generateShorelineTrend(years, shorelines, monthList) {
   const data = [];
   let cumLength = 0;
   let cumSand = 0;
-  const now = new Date();
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+  for (let i = 0; i < monthList.length; i++) {
     const monthlyLength = rand(0.3, 1.8);
     const monthlySand = rand(1.5, 8.5);
     cumLength += monthlyLength;
     cumSand += monthlySand;
     data.push({
-      month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      month: monthList[i],
       length: parseFloat(cumLength.toFixed(2)),
       sand: parseFloat(cumSand.toFixed(1)),
       monthlyLength: parseFloat(monthlyLength.toFixed(2)),
@@ -183,59 +252,58 @@ function generateShorelineTrend(years) {
   return data;
 }
 
-function generateVegetationData() {
+function generateVegetationData(shorelines, monthIdx) {
+  const rates = shorelines.map((s) => s.monthly[Math.min(monthIdx, s.monthly.length - 1)].survivalRate);
+  const overall = rates.reduce((a, b) => a + b, 0) / rates.length;
   return {
-    overall: parseFloat(rand(88, 95).toFixed(1)),
+    overall: parseFloat(overall.toFixed(1)),
     forest: parseFloat(rand(85, 96).toFixed(1)),
     shrub: parseFloat(rand(82, 93).toFixed(1)),
     grass: parseFloat(rand(88, 97).toFixed(1)),
     wetland: parseFloat(rand(80, 92).toFixed(1)),
-    target: 90,
+    target: TARGET_THRESHOLDS.survivalRate,
   };
 }
 
-function generateTouristData() {
-  const data = [];
-  for (const area of AREA_NAMES) {
-    const capacity = randInt(800, 3500);
-    data.push({
-      name: area,
-      capacity: capacity,
-      current: Math.floor(capacity * rand(0.35, 0.92)),
-    });
-  }
-  return data;
+function generateTouristData(areas, monthIdx) {
+  return areas.map((area) => {
+    const m = area.monthly[Math.min(monthIdx, area.monthly.length - 1)];
+    return {
+      name: area.name,
+      capacity: area.capacity,
+      current: Math.floor(area.capacity * (m.capacityUsage / 100)),
+      capacityUsage: m.capacityUsage,
+    };
+  });
 }
 
-function generateBusinessData(years) {
-  const now = new Date();
+function generateBusinessData(years, monthList) {
   const result = [];
-  for (let y = years - 1; y >= 0; y--) {
-    const year = now.getFullYear() - y;
-    for (let q = 1; q <= 4; q++) {
-      result.push({
-        period: `${year}Q${q}`,
-        hotel: randInt(2, 12),
-        restaurant: randInt(3, 18),
-        cafe: randInt(1, 8),
-        shop: randInt(2, 10),
-      });
+  const map = {};
+  monthList.forEach((m) => {
+    const [y, mo] = m.split("-");
+    const q = Math.ceil(parseInt(mo) / 3);
+    const key = `${y}Q${q}`;
+    if (!map[key]) {
+      map[key] = { period: key, hotel: 0, restaurant: 0, cafe: 0, shop: 0 };
+      result.push(map[key]);
     }
-  }
+    map[key].hotel += randInt(1, 4);
+    map[key].restaurant += randInt(1, 5);
+    map[key].cafe += randInt(0, 3);
+    map[key].shop += randInt(1, 3);
+  });
   return result;
 }
 
-function generateElectricityData(years) {
-  const months = years * 12;
+function generateElectricityData(monthList) {
   let cumulative = 0;
   const monthly = [];
-  const now = new Date();
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+  for (let i = 0; i < monthList.length; i++) {
     const val = rand(80, 260);
     cumulative += val;
     monthly.push({
-      month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      month: monthList[i],
       value: parseFloat(val.toFixed(1)),
       cumulative: parseFloat(cumulative.toFixed(1)),
     });
@@ -247,19 +315,78 @@ function generateElectricityData(years) {
   };
 }
 
+function generateAlerts(shorelines, areas, monthIdx) {
+  const alerts = [];
+  shorelines.forEach((sl) => {
+    const m = sl.monthly[Math.min(monthIdx, sl.monthly.length - 1)];
+    if (m.survivalRate < TARGET_THRESHOLDS.survivalRate) {
+      alerts.push({
+        id: sl.id + "_survival",
+        type: "survival",
+        targetId: sl.id,
+        targetType: "shoreline",
+        name: sl.name,
+        metric: "植被成活率",
+        value: m.survivalRate,
+        target: TARGET_THRESHOLDS.survivalRate,
+        unit: "%",
+        gap: parseFloat((TARGET_THRESHOLDS.survivalRate - m.survivalRate).toFixed(1)),
+      });
+    }
+    if (m.sandProgress < TARGET_THRESHOLDS.sandProgress) {
+      alerts.push({
+        id: sl.id + "_sand",
+        type: "sand",
+        targetId: sl.id,
+        targetType: "shoreline",
+        name: sl.name,
+        metric: "补砂进度",
+        value: m.sandProgress,
+        target: TARGET_THRESHOLDS.sandProgress,
+        unit: "%",
+        gap: parseFloat((TARGET_THRESHOLDS.sandProgress - m.sandProgress).toFixed(1)),
+      });
+    }
+  });
+  areas.forEach((area) => {
+    const m = area.monthly[Math.min(monthIdx, area.monthly.length - 1)];
+    if (m.capacityUsage > TARGET_THRESHOLDS.touristCapacity) {
+      alerts.push({
+        id: area.id + "_capacity",
+        type: "capacity",
+        targetId: area.id,
+        targetType: "area",
+        name: area.name,
+        metric: "客流承载率",
+        value: m.capacityUsage,
+        target: TARGET_THRESHOLDS.touristCapacity,
+        unit: "%",
+        gap: parseFloat((m.capacityUsage - TARGET_THRESHOLDS.touristCapacity).toFixed(1)),
+        overloaded: true,
+      });
+    }
+  });
+  return alerts.sort((a, b) => b.gap - a.gap);
+}
+
 function generateDemoData() {
+  const monthList3 = generateMonthList(3);
+  const monthList1 = monthList3.slice(-12);
+  const shorelines = generateShorelines(monthList3.length);
+  const areas = generateAreas(monthList3.length);
   return {
     createdAt: Date.now(),
-    shorelines: generateShorelines(),
+    monthList1: monthList1,
+    monthList3: monthList3,
+    shorelines: shorelines,
     sites: generateSites(),
-    vegetation: generateVegetationData(),
-    trend1: generateShorelineTrend(1),
-    trend3: generateShorelineTrend(3),
-    tourist: generateTouristData(),
-    business1: generateBusinessData(1),
-    business3: generateBusinessData(3),
-    electricity1: generateElectricityData(1),
-    electricity3: generateElectricityData(3),
+    areas: areas,
+    trend1: generateShorelineTrend(1, shorelines, monthList1),
+    trend3: generateShorelineTrend(3, shorelines, monthList3),
+    business1: generateBusinessData(1, monthList1),
+    business3: generateBusinessData(3, monthList3),
+    electricity1: generateElectricityData(monthList1),
+    electricity3: generateElectricityData(monthList3),
   };
 }
 
@@ -290,7 +417,53 @@ function saveData(data) {
 
 function resetData() {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(UI_STATE_KEY);
   return loadData();
+}
+
+function loadUIState() {
+  try {
+    const raw = localStorage.getItem(UI_STATE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    console.warn("Failed to load UI state", e);
+  }
+  return null;
+}
+
+function saveUIState(state) {
+  try {
+    localStorage.setItem(UI_STATE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.error("Save UI state failed:", e);
+  }
+}
+
+function getSnapshotAtMonth(data, range, monthIdx) {
+  const monthList = range === 1 ? data.monthList1 : data.monthList3;
+  const offset = range === 1 ? data.monthList3.length - data.monthList1.length : 0;
+  const realIdx = offset + monthIdx;
+  const shorelines = data.shorelines.map((sl) => {
+    const m = sl.monthly[Math.min(realIdx, sl.monthly.length - 1)];
+    return {
+      ...sl,
+      effect: m.effect,
+      effectScore: m.effectScore,
+      vegetationCoverage: m.survivalRate,
+      sandProgress: m.sandProgress,
+      survivalRate: m.survivalRate,
+    };
+  });
+  return {
+    month: monthList[monthIdx],
+    monthIdx: monthIdx,
+    realIdx: realIdx,
+    shorelines: shorelines,
+    vegetation: generateVegetationData(data.shorelines, realIdx),
+    tourist: generateTouristData(data.areas, realIdx),
+    alerts: generateAlerts(data.shorelines, data.areas, realIdx),
+    electricity: (range === 1 ? data.electricity1 : data.electricity3).history[monthIdx],
+  };
 }
 
 window.DataManager = {
@@ -298,6 +471,11 @@ window.DataManager = {
   saveData,
   resetData,
   generateDemoData,
+  loadUIState,
+  saveUIState,
+  getSnapshotAtMonth,
+  generateAlerts,
+  TARGET_THRESHOLDS,
   EFFECT_TEXT,
   EFFECT_LEVELS,
 };

@@ -1,8 +1,18 @@
 let appData = null;
+let currentSnapshot = null;
 let currentRange = 1;
+let currentMonthIdx = 0;
 let charts = {};
 let carouselTimer = null;
 let electricityTimer = null;
+let playTimer = null;
+let playSpeed = 800;
+let isPlaying = false;
+let isDraggingTimeline = false;
+let compareA = null;
+let compareB = null;
+let currentDetailShoreline = null;
+let targetMapPointId = null;
 
 const EFFECT_COLORS = {
   excellent: "#66bb6a",
@@ -11,18 +21,59 @@ const EFFECT_COLORS = {
   poor: "#ef5350",
 };
 
+const COMPARE_COLOR_A = "#00e5cc";
+const COMPARE_COLOR_B = "#ffb74d";
+
 document.addEventListener("DOMContentLoaded", () => {
   appData = DataManager.loadData();
+
+  const savedState = DataManager.loadUIState();
+  if (savedState) {
+    currentRange = savedState.range || 1;
+    compareA = savedState.compareA || null;
+    compareB = savedState.compareB || null;
+  }
+
+  document.querySelectorAll(".range-btn").forEach((b) => {
+    b.classList.toggle("active", parseInt(b.dataset.range) === currentRange);
+  });
+
+  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  if (savedState && typeof savedState.monthIdx === "number") {
+    currentMonthIdx = Math.min(savedState.monthIdx, monthList.length - 1);
+  } else {
+    currentMonthIdx = monthList.length - 1;
+  }
+
   initTimeDisplay();
   initCarousel();
   initRangeSwitch();
   initModal();
+  initTimeline();
+  initAlerts();
+  initCompare();
+  updateSnapshot();
   renderAll();
+  populateCompareSelects();
+  updateCompareSelectionUI();
   startElectricityAnimation();
+
   window.addEventListener("resize", () => {
-    Object.values(charts).forEach((c) => c && c.resize());
+    Object.values(charts).forEach((c) => c && c.resize && c.resize());
+    if (charts.compareSurvival) charts.compareSurvival.resize();
+    if (charts.compareSand) charts.compareSand.resize();
+    if (charts.compareScore) charts.compareScore.resize();
   });
 });
+
+function persistUIState() {
+  DataManager.saveUIState({
+    range: currentRange,
+    monthIdx: currentMonthIdx,
+    compareA: compareA,
+    compareB: compareB,
+  });
+}
 
 function initTimeDisplay() {
   function update() {
@@ -56,7 +107,12 @@ function initRangeSwitch() {
         .forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       currentRange = parseInt(btn.dataset.range);
-      renderCharts();
+      currentMonthIdx = (currentRange === 1 ? appData.monthList1 : appData.monthList3).length - 1;
+      stopPlay();
+      buildTimelineTicks();
+      updateSnapshot();
+      renderAll();
+      persistUIState();
     });
   });
 }
@@ -69,11 +125,453 @@ function initModal() {
     if (e.target === modal) modal.classList.remove("active");
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") modal.classList.remove("active");
+    if (e.key === "Escape") {
+      modal.classList.remove("active");
+      document.getElementById("compareModal").classList.remove("active");
+    }
+  });
+
+  document.getElementById("addToCompareBtn").addEventListener("click", () => {
+    if (!currentDetailShoreline) return;
+    addToCompare(currentDetailShoreline.id);
+  });
+
+  const compareModal = document.getElementById("compareModal");
+  document.getElementById("compareModalClose").addEventListener("click", () => {
+    compareModal.classList.remove("active");
+  });
+  compareModal.addEventListener("click", (e) => {
+    if (e.target === compareModal) compareModal.classList.remove("active");
+  });
+
+  document.getElementById("openCompareBtn").addEventListener("click", openCompareModal);
+  document.getElementById("compareBtn").addEventListener("click", openCompareModal);
+}
+
+function addToCompare(id) {
+  if (!compareA) {
+    compareA = id;
+  } else if (!compareB) {
+    compareB = id;
+  } else {
+    compareA = compareB;
+    compareB = id;
+  }
+  updateCompareSelectionUI();
+  persistUIState();
+}
+
+function updateCompareSelectionUI() {
+  const selA = document.getElementById("compareSelectA");
+  const selB = document.getElementById("compareSelectB");
+  if (selA) selA.value = compareA || "";
+  if (selB) selB.value = compareB || "";
+}
+
+function populateCompareSelects() {
+  const selA = document.getElementById("compareSelectA");
+  const selB = document.getElementById("compareSelectB");
+  const options = appData.shorelines
+    .map((sl) => `<option value="${sl.id}">${sl.name}</option>`)
+    .join("");
+  selA.innerHTML = `<option value="">请选择</option>${options}`;
+  selB.innerHTML = `<option value="">请选择</option>${options}`;
+}
+
+function initCompare() {
+  document.getElementById("compareSelectA").addEventListener("change", (e) => {
+    compareA = e.target.value || null;
+    persistUIState();
+  });
+  document.getElementById("compareSelectB").addEventListener("change", (e) => {
+    compareB = e.target.value || null;
+    persistUIState();
   });
 }
 
+function openCompareModal() {
+  if (!compareA || !compareB) {
+    if (!compareA && appData.shorelines[0]) compareA = appData.shorelines[0].id;
+    if (!compareB && appData.shorelines[1]) compareB = appData.shorelines[1].id;
+    updateCompareSelectionUI();
+    persistUIState();
+  }
+  const a = appData.shorelines.find((s) => s.id === compareA);
+  const b = appData.shorelines.find((s) => s.id === compareB);
+  if (!a || !b) return;
+
+  document.getElementById("compareModal").classList.add("active");
+  renderCompareInfo(a, b);
+  renderCompareCharts(a, b);
+}
+
+function renderCompareInfo(a, b) {
+  const aLatest = a.monthly[a.monthly.length - 1];
+  const bLatest = b.monthly[b.monthly.length - 1];
+  const buildCard = (sl, latest, cls) => `
+    <div class="compare-info-name">${sl.name}</div>
+    <div class="compare-info-metrics">
+      <div class="compare-info-metric">
+        <div class="compare-info-metric-label">成活率</div>
+        <div class="compare-info-metric-value">${latest.survivalRate.toFixed(1)}%</div>
+      </div>
+      <div class="compare-info-metric">
+        <div class="compare-info-metric-label">补砂进度</div>
+        <div class="compare-info-metric-value">${latest.sandProgress.toFixed(1)}%</div>
+      </div>
+      <div class="compare-info-metric">
+        <div class="compare-info-metric-label">成效评分</div>
+        <div class="compare-info-metric-value">${latest.effectScore.toFixed(1)}</div>
+      </div>
+      <div class="compare-info-metric">
+        <div class="compare-info-metric-label">岸段长度</div>
+        <div class="compare-info-metric-value">${sl.length.toFixed(2)}km</div>
+      </div>
+    </div>
+  `;
+  document.getElementById("compareInfoA").innerHTML = buildCard(a, aLatest, "a");
+  document.getElementById("compareInfoB").innerHTML = buildCard(b, bLatest, "b");
+}
+
+function renderCompareCharts(a, b) {
+  const months = appData.monthList3;
+  const offset = appData.monthList3.length - a.monthly.length;
+  const xData = months;
+  const step = Math.max(1, Math.floor(xData.length / 10));
+  const filteredX = xData.filter((_, i) => i % step === 0);
+
+  function makeChart(id, title, aKey, bKey, unit, colorA, colorB) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (charts[id]) charts[id].dispose();
+    charts[id] = echarts.init(el);
+
+    const aData = a.monthly.map((m) => m[aKey]);
+    const bData = b.monthly.map((m) => m[bKey]);
+    const paddedA = Array(offset).fill(null).concat(aData);
+    const paddedB = Array(offset).fill(null).concat(bData);
+    const filteredA = paddedA.filter((_, i) => i % step === 0);
+    const filteredB = paddedB.filter((_, i) => i % step === 0);
+
+    charts[id].setOption({
+      backgroundColor: "transparent",
+      title: {
+        text: title,
+        left: "center",
+        top: 4,
+        textStyle: { color: "#e0f7fa", fontSize: 13, letterSpacing: 1, fontWeight: "normal" },
+      },
+      grid: { left: 40, right: 16, top: 36, bottom: 28 },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(0,40,60,0.95)",
+        borderColor: "rgba(0,255,200,0.3)",
+        textStyle: { color: "#e0f7fa", fontSize: 11 },
+      },
+      legend: {
+        data: [a.name.slice(-6), b.name.slice(-6)],
+        top: 22,
+        textStyle: { color: "#80cbc4", fontSize: 10 },
+      },
+      xAxis: {
+        type: "category",
+        data: filteredX,
+        axisLine: { lineStyle: { color: "rgba(0,255,200,0.2)" } },
+        axisLabel: { color: "#80cbc4", fontSize: 9, interval: "auto" },
+      },
+      yAxis: {
+        type: "value",
+        name: unit,
+        nameTextStyle: { color: "#80cbc4", fontSize: 9 },
+        axisLine: { lineStyle: { color: "rgba(0,255,200,0.2)" } },
+        splitLine: { lineStyle: { color: "rgba(0,255,200,0.06)" } },
+        axisLabel: { color: "#80cbc4", fontSize: 9 },
+      },
+      series: [
+        {
+          name: a.name.slice(-6),
+          type: "line",
+          data: filteredA,
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 4,
+          lineStyle: { color: colorA, width: 2 },
+          itemStyle: { color: colorA },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: colorA + "55" },
+              { offset: 1, color: colorA + "05" },
+            ]),
+          },
+        },
+        {
+          name: b.name.slice(-6),
+          type: "line",
+          data: filteredB,
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 4,
+          lineStyle: { color: colorB, width: 2 },
+          itemStyle: { color: colorB },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: colorB + "55" },
+              { offset: 1, color: colorB + "05" },
+            ]),
+          },
+        },
+      ],
+    });
+  }
+
+  charts.compareSurvival && charts.compareSurvival.dispose();
+  charts.compareSand && charts.compareSand.dispose();
+  charts.compareScore && charts.compareScore.dispose();
+
+  makeChart("compareChartSurvival", "成活率对比曲线", "survivalRate", "survivalRate", "%", COMPARE_COLOR_A, COMPARE_COLOR_B);
+  makeChart("compareChartSand", "补砂进度对比曲线", "sandProgress", "sandProgress", "%", COMPARE_COLOR_A, COMPARE_COLOR_B);
+  makeChart("compareChartScore", "成效评分对比曲线", "effectScore", "effectScore", "分", COMPARE_COLOR_A, COMPARE_COLOR_B);
+}
+
+function updateSnapshot() {
+  currentSnapshot = DataManager.getSnapshotAtMonth(appData, currentRange, currentMonthIdx);
+}
+
+function initTimeline() {
+  buildTimelineTicks();
+  updateTimelineUI();
+
+  const track = document.getElementById("timelineTrack");
+  const handle = document.getElementById("timelineHandle");
+
+  function onPointerDown(e) {
+    e.preventDefault();
+    isDraggingTimeline = true;
+    stopPlay();
+    onPointerMove(e);
+    document.addEventListener("mousemove", onPointerMove);
+    document.addEventListener("mouseup", onPointerUp);
+    document.addEventListener("touchmove", onPointerMove, { passive: false });
+    document.addEventListener("touchend", onPointerUp);
+  }
+
+  function onPointerMove(e) {
+    if (!isDraggingTimeline) return;
+    e.preventDefault && e.preventDefault();
+    const rect = track.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    let pct = (clientX - rect.left) / rect.width;
+    pct = Math.max(0, Math.min(1, pct));
+    const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+    const idx = Math.round(pct * (monthList.length - 1));
+    if (idx !== currentMonthIdx) {
+      currentMonthIdx = idx;
+      updateSnapshot();
+      renderAll();
+      updateTimelineUI();
+    }
+  }
+
+  function onPointerUp() {
+    if (isDraggingTimeline) {
+      isDraggingTimeline = false;
+      persistUIState();
+    }
+    document.removeEventListener("mousemove", onPointerMove);
+    document.removeEventListener("mouseup", onPointerUp);
+    document.removeEventListener("touchmove", onPointerMove);
+    document.removeEventListener("touchend", onPointerUp);
+  }
+
+  track.addEventListener("mousedown", onPointerDown);
+  track.addEventListener("touchstart", onPointerDown, { passive: false });
+  handle.addEventListener("mousedown", onPointerDown);
+  handle.addEventListener("touchstart", onPointerDown, { passive: false });
+
+  document.getElementById("prevMonthBtn").addEventListener("click", () => {
+    stopPlay();
+    if (currentMonthIdx > 0) {
+      currentMonthIdx--;
+      updateSnapshot();
+      renderAll();
+      updateTimelineUI();
+      persistUIState();
+    }
+  });
+
+  document.getElementById("nextMonthBtn").addEventListener("click", () => {
+    stopPlay();
+    const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+    if (currentMonthIdx < monthList.length - 1) {
+      currentMonthIdx++;
+      updateSnapshot();
+      renderAll();
+      updateTimelineUI();
+      persistUIState();
+    }
+  });
+
+  document.getElementById("playBtn").addEventListener("click", togglePlay);
+
+  document.querySelectorAll(".speed-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      playSpeed = parseInt(btn.dataset.speed);
+      if (isPlaying) {
+        stopPlay();
+        startPlay();
+      }
+    });
+  });
+
+  document.getElementById("resetTimelineBtn").addEventListener("click", () => {
+    stopPlay();
+    const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+    currentMonthIdx = monthList.length - 1;
+    updateSnapshot();
+    renderAll();
+    updateTimelineUI();
+    persistUIState();
+  });
+}
+
+function buildTimelineTicks() {
+  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  const ticksEl = document.getElementById("timelineTicks");
+  let html = "";
+  monthList.forEach((m, i) => {
+    const pct = (i / (monthList.length - 1)) * 100;
+    const [year, mo] = m.split("-");
+    const isMajor = mo === "01" || (currentRange === 1 && i % 3 === 0);
+    html += `<div class="timeline-tick ${isMajor ? "major" : ""}" style="left:${pct}%;"></div>`;
+    if (isMajor) {
+      html += `<div class="timeline-tick-label" style="left:${pct}%;">${currentRange === 1 ? m : year}</div>`;
+    }
+  });
+  ticksEl.innerHTML = html;
+}
+
+function updateTimelineUI() {
+  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  const pct = (currentMonthIdx / (monthList.length - 1)) * 100;
+  const month = monthList[currentMonthIdx];
+  document.getElementById("timelineProgress").style.width = pct + "%";
+  document.getElementById("timelineHandle").style.left = pct + "%";
+  document.getElementById("timelineHandleLabel").textContent = month;
+  document.getElementById("timelineCurrentMonth").textContent = month;
+}
+
+function togglePlay() {
+  if (isPlaying) stopPlay();
+  else startPlay();
+}
+
+function startPlay() {
+  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  if (currentMonthIdx >= monthList.length - 1) {
+    currentMonthIdx = 0;
+    updateSnapshot();
+    renderAll();
+    updateTimelineUI();
+  }
+  isPlaying = true;
+  const btn = document.getElementById("playBtn");
+  btn.classList.add("playing");
+  btn.textContent = "❚❚";
+  playTimer = setInterval(() => {
+    if (currentMonthIdx < monthList.length - 1) {
+      currentMonthIdx++;
+      updateSnapshot();
+      renderAll();
+      updateTimelineUI();
+      persistUIState();
+    } else {
+      stopPlay();
+    }
+  }, playSpeed);
+}
+
+function stopPlay() {
+  isPlaying = false;
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  const btn = document.getElementById("playBtn");
+  if (btn) {
+    btn.classList.remove("playing");
+    btn.textContent = "▶";
+  }
+}
+
+function initAlerts() {}
+
+function renderAlerts() {
+  const list = document.getElementById("alertList");
+  const countBadge = document.getElementById("alertCount");
+  const alerts = currentSnapshot.alerts;
+  countBadge.textContent = alerts.length;
+
+  if (alerts.length === 0) {
+    list.innerHTML = `
+      <div class="alert-empty">
+        <span class="alert-empty-icon">✓</span>
+        当前所有指标均达标
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = alerts
+    .map((a) => {
+      const gapText = a.overloaded ? `超载 ${a.gap}${a.unit}` : `差 ${a.gap}${a.unit}`;
+      const typeText = a.overloaded ? "过载预警" : a.type === "survival" ? "成活率低" : "补砂滞后";
+      return `
+      <div class="alert-item type-${a.type}" data-target-type="${a.targetType}" data-target-id="${a.targetId}">
+        <div class="alert-item-header">
+          <span class="alert-item-name">${a.name}</span>
+          <span class="alert-item-type">${typeText}</span>
+        </div>
+        <div class="alert-item-metrics">
+          <span class="alert-item-value">${a.value.toFixed(1)}${a.unit}</span>
+          <span class="alert-item-target">目标 ${a.target}${a.unit}</span>
+          <span class="alert-item-gap">${gapText}</span>
+        </div>
+      </div>
+    `;
+    })
+    .join("");
+
+  list.querySelectorAll(".alert-item").forEach((el) => {
+    el.addEventListener("click", () => {
+      const targetType = el.getAttribute("data-target-type");
+      const targetId = el.getAttribute("data-target-id");
+      locateOnMap(targetType, targetId);
+    });
+  });
+}
+
+function locateOnMap(targetType, targetId) {
+  if (targetType !== "shoreline") {
+    const area = appData.areas.find((a) => a.id === targetId);
+    if (area) {
+      const parts = area.name.replace("片区", "");
+      const sl = appData.shorelines.find((s) => s.name.includes(parts));
+      if (sl) return focusMapPoint(sl.id);
+    }
+    return;
+  }
+  focusMapPoint(targetId);
+}
+
+function focusMapPoint(id) {
+  targetMapPointId = id;
+  renderMap();
+}
+
 function showShorelineDetail(shoreline) {
+  currentDetailShoreline = shoreline;
   document.getElementById("modalTitle").textContent =
     shoreline.name + " · 修复工程明细";
   const body = document.getElementById("modalBody");
@@ -86,7 +584,7 @@ function showShorelineDetail(shoreline) {
 
   body.innerHTML = `
         <div class="detail-section">
-            <div class="detail-section-title">基本信息</div>
+            <div class="detail-section-title">基本信息（${currentSnapshot.month}）</div>
             <div class="detail-grid">
                 <div class="detail-item">
                     <div class="detail-label">修复成效评级</div>
@@ -105,8 +603,8 @@ function showShorelineDetail(shoreline) {
                     <div class="detail-value highlight">${shoreline.vegetationCoverage.toFixed(1)}%</div>
                 </div>
                 <div class="detail-item">
-                    <div class="detail-label">工程总投资</div>
-                    <div class="detail-value">${shoreline.investment} 万元</div>
+                    <div class="detail-label">补砂进度</div>
+                    <div class="detail-value ${shoreline.sandProgress >= 70 ? "highlight" : "warn"}">${shoreline.sandProgress.toFixed(1)}%</div>
                 </div>
                 <div class="detail-item">
                     <div class="detail-label">开工日期</div>
@@ -145,11 +643,13 @@ function renderAll() {
   renderStats();
   renderMap();
   renderCharts();
+  renderAlerts();
 }
 
 function renderStats() {
-  const totalLen = appData.shorelines.reduce((s, x) => s + x.length, 0);
-  animateNumber("totalShoreline", appData.shorelines.length, 0);
+  const shorelines = currentSnapshot.shorelines;
+  const totalLen = shorelines.reduce((s, x) => s + x.length, 0);
+  animateNumber("totalShoreline", shorelines.length, 0);
   animateNumber("totalLength", totalLen.toFixed(1), 1);
   animateNumber("totalArea", (totalLen * rand(2.5, 3.5)).toFixed(1), 1);
   animateNumber("totalSites", appData.sites.length, 0);
@@ -159,9 +659,9 @@ function animateNumber(id, target, decimals = 0) {
   const el = document.getElementById(id);
   if (!el) return;
   const end = parseFloat(target);
-  const duration = 1200;
+  const duration = 1000;
   const start = performance.now();
-  const from = 0;
+  const from = parseFloat(el.textContent) || 0;
   function frame(now) {
     const p = Math.min((now - start) / duration, 1);
     const eased = 1 - Math.pow(1 - p, 3);
@@ -189,6 +689,10 @@ function renderShorelineChart() {
   const xData = trend.filter((_, i) => i % step === 0).map((d) => d.month);
   const lenData = trend.filter((_, i) => i % step === 0).map((d) => d.length);
   const sandData = trend.filter((_, i) => i % step === 0).map((d) => d.sand);
+
+  const curMonth = currentSnapshot.month;
+  const markIdx = xData.findIndex((m) => m >= curMonth);
+  const markLineData = markIdx >= 0 ? [{ xAxis: xData[markIdx] }] : [{ xAxis: xData[xData.length - 1] }];
 
   charts.shoreline.setOption({
     backgroundColor: "transparent",
@@ -249,6 +753,13 @@ function renderShorelineChart() {
             { offset: 1, color: "rgba(0,229,204,0.02)" },
           ]),
         },
+        markLine: markIdx >= 0 ? {
+          silent: true,
+          symbol: "none",
+          lineStyle: { color: "#ffd54f", type: "dashed", width: 2 },
+          label: { formatter: curMonth, color: "#ffd54f", fontSize: 10 },
+          data: markLineData,
+        } : undefined,
       },
       {
         name: "累计补砂方量(万m³)",
@@ -275,7 +786,7 @@ function renderVegetationChart() {
   const el = document.getElementById("vegetationChart");
   if (!el) return;
   if (!charts.vegetation) charts.vegetation = echarts.init(el);
-  const v = appData.vegetation;
+  const v = currentSnapshot.vegetation;
 
   charts.vegetation.setOption({
     backgroundColor: "transparent",
@@ -293,7 +804,7 @@ function renderVegetationChart() {
           width: 14,
           itemStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-              { offset: 0, color: "#66bb6a" },
+              { offset: 0, color: v.overall >= v.target ? "#66bb6a" : "#ef5350" },
               { offset: 0.5, color: "#00e5cc" },
               { offset: 1, color: "#42a5f5" },
             ]),
@@ -324,7 +835,7 @@ function renderVegetationChart() {
           fontWeight: "bold",
           offsetCenter: [0, "0%"],
           formatter: "{value}%",
-          color: "#ffffff",
+          color: v.overall >= v.target ? "#ffffff" : "#ff8a80",
         },
         data: [{ value: v.overall, name: "成活率" }],
       },
@@ -335,8 +846,8 @@ function renderVegetationChart() {
         left: "center",
         bottom: 18,
         style: {
-          text: "目标值: " + v.target + "%",
-          fill: "#80cbc4",
+          text: `目标值: ${v.target}%  |  ${v.overall >= v.target ? "✓ 已达标" : "⚠ 未达标"}`,
+          fill: v.overall >= v.target ? "#66bb6a" : "#ef5350",
           fontSize: 12,
         },
       },
@@ -348,7 +859,7 @@ function renderTouristChart() {
   const el = document.getElementById("touristChart");
   if (!el) return;
   if (!charts.tourist) charts.tourist = echarts.init(el);
-  const data = appData.tourist;
+  const data = currentSnapshot.tourist;
 
   charts.tourist.setOption({
     backgroundColor: "transparent",
@@ -389,19 +900,35 @@ function renderTouristChart() {
           ]),
           borderRadius: [3, 3, 0, 0],
         },
+        markLine: {
+          silent: true,
+          symbol: "none",
+          lineStyle: { color: "#ef5350", type: "dashed", width: 1.5 },
+          label: { formatter: `承载警戒线 ${DataManager.TARGET_THRESHOLDS.touristCapacity}%`, color: "#ef5350", fontSize: 10, position: "insideEndTop" },
+          data: [{ yAxis: 0 }],
+        },
       },
       {
         name: "实时在场人数",
         type: "bar",
-        data: data.map((d) => d.current),
-        barWidth: 14,
-        itemStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: "rgba(0,229,204,0.9)" },
-            { offset: 1, color: "rgba(0,229,204,0.25)" },
-          ]),
+        data: data.map((d) => ({
+          value: d.current,
+          itemStyle: d.capacityUsage > DataManager.TARGET_THRESHOLDS.touristCapacity
+            ? {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: "rgba(239,83,80,0.95)" },
+                  { offset: 1, color: "rgba(239,83,80,0.3)" },
+                ]),
+              }
+            : {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: "rgba(0,229,204,0.9)" },
+                  { offset: 1, color: "rgba(0,229,204,0.25)" },
+                ]),
+              },
           borderRadius: [3, 3, 0, 0],
-        },
+        })),
+        barWidth: 14,
       },
     ],
   });
@@ -476,19 +1003,23 @@ function renderBusinessChart() {
 }
 
 function updateElectricityDisplay() {
-  const data = currentRange === 1 ? appData.electricity1 : appData.electricity3;
+  const data = currentSnapshot.electricity;
+  const elData = currentRange === 1 ? appData.electricity1 : appData.electricity3;
   document.getElementById("electricityGrowth").textContent =
-    `本月增长 +${data.monthlyGrowth}%`;
-  if (electricityTimer) clearInterval(electricityTimer);
+    `本月增长 +${elData.monthlyGrowth}%`;
+  if (electricityTimer) {
+    clearInterval(electricityTimer);
+    cancelAnimationFrame(electricityTimer);
+  }
   startElectricityAnimation();
 }
 
 function startElectricityAnimation() {
-  const data = currentRange === 1 ? appData.electricity1 : appData.electricity3;
+  const data = currentSnapshot.electricity;
   const el = document.getElementById("electricityNumber");
-  if (!el) return;
-  const target = data.total;
-  const duration = 2500;
+  if (!el || !data) return;
+  const target = data.cumulative !== undefined ? data.cumulative : data.value * 10;
+  const duration = 1500;
   const start = performance.now();
   function frame(now) {
     const p = Math.min((now - start) / duration, 1);
@@ -510,7 +1041,7 @@ function renderMap() {
   const el = document.getElementById("islandMap");
   if (!el) return;
   if (charts.map) {
-    charts.map.dispose();
+    charts.map.dispose && charts.map.dispose();
     charts.map = null;
   }
 
@@ -541,8 +1072,9 @@ function renderMap() {
   }
   const lakePath = "M" + innerLake.map((p) => p.join(",")).join(" L") + " Z";
 
+  const shorelines = currentSnapshot.shorelines;
   let shorelinesSvg = "";
-  appData.shorelines.forEach((sl) => {
+  shorelines.forEach((sl) => {
     const cx = sl.cx * 1000;
     const cy = sl.cy * 1000;
     const color = EFFECT_COLORS[sl.effect];
@@ -550,8 +1082,23 @@ function renderMap() {
       .replace("岸段", "")
       .replace("修复区", "")
       .slice(-5);
+    const isTarget = targetMapPointId === sl.id;
+    const isCompareA = compareA === sl.id;
+    const isCompareB = compareB === sl.id;
+    const extraClasses = [
+      isTarget ? "targeted" : "",
+      (isCompareA || isCompareB) ? "highlighted" : "",
+    ].filter(Boolean).join(" ");
+
+    let ringExtra = "";
+    if (isCompareA || isCompareB) {
+      const ringColor = isCompareA ? COMPARE_COLOR_A : COMPARE_COLOR_B;
+      ringExtra = `<circle cx="${cx}" cy="${cy}" r="26" fill="none" stroke="${ringColor}" stroke-width="2.5" stroke-dasharray="4 3" opacity="0.9"><animate attributeName="r" values="22;30;22" dur="2s" repeatCount="indefinite"/></circle>`;
+    }
+
     shorelinesSvg += `
-      <g class="map-point shoreline-point" data-id="${sl.id}" style="cursor:pointer;">
+      <g class="map-point shoreline-point ${extraClasses}" data-id="${sl.id}" style="cursor:pointer;">
+        ${ringExtra}
         <circle cx="${cx}" cy="${cy}" r="18" fill="${color}" opacity="0.2">
           <animate attributeName="r" values="16;26;16" dur="2.5s" repeatCount="indefinite"/>
           <animate attributeName="opacity" values="0.35;0;0.35" dur="2.5s" repeatCount="indefinite"/>
@@ -573,23 +1120,6 @@ function renderMap() {
         <rect x="${cx - 5}" y="${cy - 5}" width="10" height="10" fill="${color}" transform="rotate(45 ${cx} ${cy})" style="filter: drop-shadow(0 0 4px ${color});"/>
         <text x="${cx + 10}" y="${cy + 4}" fill="#b2dfdb" font-size="13">${shortName}</text>
       </g>
-    `;
-  });
-
-  let tooltipsSvg = "";
-  appData.shorelines.concat(appData.sites).forEach((item) => {
-    const cx = item.cx * 1000;
-    const cy = item.cy * 1000;
-    const label =
-      "length" in item
-        ? `${item.name}<br/>长度: ${item.length}km<br/>成效: ${DataManager.EFFECT_TEXT[item.effect]}`
-        : `${item.name}<br/>类型: ${item.type}<br/>成效: ${DataManager.EFFECT_TEXT[item.effect]}`;
-    tooltipsSvg += `
-      <foreignObject x="${cx + 20}" y="${cy - 70}" width="180" height="80" class="map-tooltip" data-for="${item.id}">
-        <div xmlns="http://www.w3.org/1999/xhtml" style="background: rgba(0,40,60,0.95); border: 1px solid rgba(0,255,200,0.4); border-radius: 6px; padding: 8px 12px; color: #e0f7fa; font-size: 12px; line-height: 1.6; pointer-events: none; white-space: nowrap;">
-          ${label}
-        </div>
-      </foreignObject>
     `;
   });
 
@@ -621,17 +1151,29 @@ function renderMap() {
     </svg>
   `;
 
+  if (targetMapPointId) {
+    setTimeout(() => {
+      targetMapPointId = null;
+    }, 4000);
+  }
+
   el.querySelectorAll(".shoreline-point").forEach((node) => {
     node.addEventListener("click", () => {
       const id = node.getAttribute("data-id");
-      const sl = appData.shorelines.find((x) => x.id === id);
-      if (sl) showShorelineDetail(sl);
+      const sl = currentSnapshot.shorelines.find((x) => x.id === id);
+      const orig = appData.shorelines.find((x) => x.id === id);
+      if (sl && orig) {
+        const merged = { ...orig, ...sl, timeline: orig.timeline };
+        showShorelineDetail(merged);
+      }
     });
     node.addEventListener("mouseenter", () => {
-      node.querySelector("circle:nth-child(2)").setAttribute("r", "13");
+      const c2 = node.querySelector("circle:nth-child(2)") || node.querySelector("circle:nth-child(3)");
+      if (c2) c2.setAttribute("r", "13");
     });
     node.addEventListener("mouseleave", () => {
-      node.querySelector("circle:nth-child(2)").setAttribute("r", "10");
+      const c2 = node.querySelector("circle:nth-child(2)") || node.querySelector("circle:nth-child(3)");
+      if (c2) c2.setAttribute("r", "10");
     });
   });
 }

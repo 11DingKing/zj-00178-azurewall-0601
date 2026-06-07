@@ -79,22 +79,27 @@
                 <div class="map-container">
                     <div class="map-header">
                         <span class="map-title">大陈岛生态修复分布示意</span>
-                        <div class="map-legend">
-                            <div class="legend-item">
-                                <span class="legend-dot excellent"></span>
-                                <span>优</span>
-                            </div>
-                            <div class="legend-item">
-                                <span class="legend-dot good"></span>
-                                <span>良</span>
-                            </div>
-                            <div class="legend-item">
-                                <span class="legend-dot normal"></span>
-                                <span>一般</span>
-                            </div>
-                            <div class="legend-item">
-                                <span class="legend-dot poor"></span>
-                                <span>待改善</span>
+                        <div class="map-header-actions">
+                            <button id="compareBtn" class="map-action-btn" title="选择两个岸段进行对比">
+                                <span class="action-icon">⚖</span> 岸段对比
+                            </button>
+                            <div class="map-legend">
+                                <div class="legend-item">
+                                    <span class="legend-dot excellent"></span>
+                                    <span>优</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-dot good"></span>
+                                    <span>良</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-dot normal"></span>
+                                    <span>一般</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-dot poor"></span>
+                                    <span>待改善</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -118,9 +123,72 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="timeline-container">
+                    <div class="timeline-header">
+                        <div class="timeline-title">
+                            <span class="timeline-icon">⏱</span>
+                            修复进展时间轴
+                            <span id="timelineCurrentMonth" class="timeline-current-month">—</span>
+                        </div>
+                        <div class="timeline-controls">
+                            <button id="prevMonthBtn" class="tl-btn" title="上一月">◀</button>
+                            <button id="playBtn" class="tl-btn tl-play" title="播放/暂停">▶</button>
+                            <button id="nextMonthBtn" class="tl-btn" title="下一月">▶</button>
+                            <div class="tl-speed">
+                                <button class="speed-btn active" data-speed="800">1x</button>
+                                <button class="speed-btn" data-speed="400">2x</button>
+                                <button class="speed-btn" data-speed="200">4x</button>
+                            </div>
+                            <button id="resetTimelineBtn" class="tl-btn" title="回到最新">⟲</button>
+                        </div>
+                    </div>
+                    <div class="timeline-track-wrap">
+                        <div id="timelineTrack" class="timeline-track">
+                            <div id="timelineProgress" class="timeline-progress"></div>
+                            <div id="timelineTicks" class="timeline-ticks"></div>
+                            <div id="timelineHandle" class="timeline-handle">
+                                <div class="timeline-handle-inner"></div>
+                                <div id="timelineHandleLabel" class="timeline-handle-label">2024-01</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </section>
 
             <section class="panel panel-right">
+                <div class="card card-alerts">
+                    <div class="card-header">
+                        <span class="card-title">成效告警清单</span>
+                        <span id="alertCount" class="alert-count-badge">0</span>
+                    </div>
+                    <div class="card-body alert-list-body">
+                        <div id="alertList" class="alert-list"></div>
+                    </div>
+                </div>
+                <div class="card card-compare-picker">
+                    <div class="card-header">
+                        <span class="card-title">岸段对比</span>
+                    </div>
+                    <div class="card-body compare-body">
+                        <div class="compare-select-row">
+                            <div class="compare-select-item">
+                                <label>A 岸段</label>
+                                <select id="compareSelectA" class="compare-select">
+                                    <option value="">请选择</option>
+                                </select>
+                            </div>
+                            <div class="compare-vs">VS</div>
+                            <div class="compare-select-item">
+                                <label>B 岸段</label>
+                                <select id="compareSelectB" class="compare-select">
+                                    <option value="">请选择</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button id="openCompareBtn" class="compare-open-btn">查看对比曲线</button>
+                    </div>
+                </div>
                 <div class="card card-tourist">
                     <div class="card-header">
                         <span class="card-title">各片区客流承载与实时在场</span>
@@ -145,9 +213,33 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="modalTitle">岸段修复工程明细</h2>
-                <button class="modal-close" id="modalClose">×</button>
+                <div class="modal-header-actions">
+                    <button id="addToCompareBtn" class="modal-action-btn" title="加入对比">⚖ 加入对比</button>
+                    <button class="modal-close" id="modalClose">×</button>
+                </div>
             </div>
             <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <div id="compareModal" class="modal-overlay">
+        <div class="modal-content compare-modal">
+            <div class="modal-header">
+                <h2 id="compareModalTitle">岸段修复成效对比</h2>
+                <button class="modal-close" id="compareModalClose">×</button>
+            </div>
+            <div class="modal-body compare-modal-body">
+                <div class="compare-summary">
+                    <div id="compareInfoA" class="compare-info-card compare-a"></div>
+                    <div class="compare-info-vs">VS</div>
+                    <div id="compareInfoB" class="compare-info-card compare-b"></div>
+                </div>
+                <div class="compare-charts">
+                    <div id="compareChartSurvival" class="compare-chart"></div>
+                    <div id="compareChartSand" class="compare-chart"></div>
+                    <div id="compareChartScore" class="compare-chart"></div>
+                </div>
+            </div>
         </div>
     </div>
 
