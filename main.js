@@ -4,15 +4,20 @@ let currentRange = 1;
 let currentMonthIdx = 0;
 let charts = {};
 let carouselTimer = null;
-let electricityTimer = null;
+let carouselPaused = false;
+let timeDisplayTimer = null;
+let electricityRafId = null;
+let electricityIntervalId = null;
 let playTimer = null;
 let playSpeed = 800;
 let isPlaying = false;
+let wasPlayingBeforeModal = false;
 let isDraggingTimeline = false;
 let compareA = null;
 let compareB = null;
 let currentDetailShoreline = null;
 let targetMapPointId = null;
+const numberAnimRafs = new Map();
 
 const EFFECT_COLORS = {
   excellent: "#66bb6a",
@@ -38,7 +43,8 @@ document.addEventListener("DOMContentLoaded", () => {
     b.classList.toggle("active", parseInt(b.dataset.range) === currentRange);
   });
 
-  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  const monthList =
+    currentRange === 1 ? appData.monthList1 : appData.monthList3;
   if (savedState && typeof savedState.monthIdx === "number") {
     currentMonthIdx = Math.min(savedState.monthIdx, monthList.length - 1);
   } else {
@@ -60,11 +66,39 @@ document.addEventListener("DOMContentLoaded", () => {
 
   window.addEventListener("resize", () => {
     Object.values(charts).forEach((c) => c && c.resize && c.resize());
-    if (charts.compareSurvival) charts.compareSurvival.resize();
-    if (charts.compareSand) charts.compareSand.resize();
-    if (charts.compareScore) charts.compareScore.resize();
+  });
+
+  window.addEventListener("beforeunload", cleanupAllResources);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopPlay();
+      stopElectricityAnimation();
+      if (window.pauseCarousel) window.pauseCarousel();
+    } else {
+      if (window.resumeCarousel && !isAnyModalOpen()) window.resumeCarousel();
+      if (!isAnyModalOpen()) startElectricityAnimation();
+    }
   });
 });
+
+function cleanupAllResources() {
+  stopPlay();
+  stopElectricityAnimation();
+  if (window.pauseCarousel) window.pauseCarousel();
+  if (timeDisplayTimer) {
+    clearInterval(timeDisplayTimer);
+    timeDisplayTimer = null;
+  }
+  numberAnimRafs.forEach((rafId) => cancelAnimationFrame(rafId));
+  numberAnimRafs.clear();
+  Object.keys(charts).forEach((key) => {
+    if (charts[key] && charts[key].dispose) {
+      charts[key].dispose();
+      charts[key] = null;
+    }
+  });
+  charts = {};
+}
 
 function persistUIState() {
   DataManager.saveUIState({
@@ -86,17 +120,32 @@ function initTimeDisplay() {
     if (el2) el2.textContent = timeStr;
   }
   update();
-  setInterval(update, 1000);
+  if (timeDisplayTimer) clearInterval(timeDisplayTimer);
+  timeDisplayTimer = setInterval(update, 1000);
 }
 
 function initCarousel() {
   const subs = document.querySelectorAll(".subtitle");
   let idx = 0;
-  carouselTimer = setInterval(() => {
-    subs[idx].classList.remove("active");
-    idx = (idx + 1) % subs.length;
-    subs[idx].classList.add("active");
-  }, 4000);
+  function start() {
+    stop();
+    carouselPaused = false;
+    carouselTimer = setInterval(() => {
+      subs[idx].classList.remove("active");
+      idx = (idx + 1) % subs.length;
+      subs[idx].classList.add("active");
+    }, 4000);
+  }
+  function stop() {
+    if (carouselTimer) {
+      clearInterval(carouselTimer);
+      carouselTimer = null;
+    }
+    carouselPaused = true;
+  }
+  window.pauseCarousel = stop;
+  window.resumeCarousel = start;
+  start();
 }
 
 function initRangeSwitch() {
@@ -107,7 +156,9 @@ function initRangeSwitch() {
         .forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       currentRange = parseInt(btn.dataset.range);
-      currentMonthIdx = (currentRange === 1 ? appData.monthList1 : appData.monthList3).length - 1;
+      currentMonthIdx =
+        (currentRange === 1 ? appData.monthList1 : appData.monthList3).length -
+        1;
       stopPlay();
       buildTimelineTicks();
       updateSnapshot();
@@ -117,17 +168,53 @@ function initRangeSwitch() {
   });
 }
 
+function pauseBackgroundActivities() {
+  wasPlayingBeforeModal = isPlaying;
+  if (isPlaying) stopPlay();
+  if (window.pauseCarousel) window.pauseCarousel();
+}
+
+function resumeBackgroundActivities() {
+  if (wasPlayingBeforeModal) {
+    wasPlayingBeforeModal = false;
+    startPlay();
+  }
+  if (window.resumeCarousel) window.resumeCarousel();
+}
+
+function isAnyModalOpen() {
+  const detailModal = document.getElementById("detailModal");
+  const compareModal = document.getElementById("compareModal");
+  return (
+    detailModal.classList.contains("active") ||
+    compareModal.classList.contains("active")
+  );
+}
+
 function initModal() {
   const modal = document.getElementById("detailModal");
   const closeBtn = document.getElementById("modalClose");
-  closeBtn.addEventListener("click", () => modal.classList.remove("active"));
+  closeBtn.addEventListener("click", () => {
+    modal.classList.remove("active");
+    if (!isAnyModalOpen()) resumeBackgroundActivities();
+  });
   modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.classList.remove("active");
+    if (e.target === modal) {
+      modal.classList.remove("active");
+      if (!isAnyModalOpen()) resumeBackgroundActivities();
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      const detailOpen = modal.classList.contains("active");
+      const compareOpen = document
+        .getElementById("compareModal")
+        .classList.contains("active");
       modal.classList.remove("active");
       document.getElementById("compareModal").classList.remove("active");
+      if (detailOpen || compareOpen) {
+        resumeBackgroundActivities();
+      }
     }
   });
 
@@ -139,13 +226,21 @@ function initModal() {
   const compareModal = document.getElementById("compareModal");
   document.getElementById("compareModalClose").addEventListener("click", () => {
     compareModal.classList.remove("active");
+    if (!isAnyModalOpen()) resumeBackgroundActivities();
   });
   compareModal.addEventListener("click", (e) => {
-    if (e.target === compareModal) compareModal.classList.remove("active");
+    if (e.target === compareModal) {
+      compareModal.classList.remove("active");
+      if (!isAnyModalOpen()) resumeBackgroundActivities();
+    }
   });
 
-  document.getElementById("openCompareBtn").addEventListener("click", openCompareModal);
-  document.getElementById("compareBtn").addEventListener("click", openCompareModal);
+  document
+    .getElementById("openCompareBtn")
+    .addEventListener("click", openCompareModal);
+  document
+    .getElementById("compareBtn")
+    .addEventListener("click", openCompareModal);
 }
 
 function addToCompare(id) {
@@ -200,6 +295,7 @@ function openCompareModal() {
   const b = appData.shorelines.find((s) => s.id === compareB);
   if (!a || !b) return;
 
+  if (!isAnyModalOpen()) pauseBackgroundActivities();
   document.getElementById("compareModal").classList.add("active");
   renderCompareInfo(a, b);
   renderCompareCharts(a, b);
@@ -229,8 +325,16 @@ function renderCompareInfo(a, b) {
       </div>
     </div>
   `;
-  document.getElementById("compareInfoA").innerHTML = buildCard(a, aLatest, "a");
-  document.getElementById("compareInfoB").innerHTML = buildCard(b, bLatest, "b");
+  document.getElementById("compareInfoA").innerHTML = buildCard(
+    a,
+    aLatest,
+    "a",
+  );
+  document.getElementById("compareInfoB").innerHTML = buildCard(
+    b,
+    bLatest,
+    "b",
+  );
 }
 
 function renderCompareCharts(a, b) {
@@ -259,7 +363,12 @@ function renderCompareCharts(a, b) {
         text: title,
         left: "center",
         top: 4,
-        textStyle: { color: "#e0f7fa", fontSize: 13, letterSpacing: 1, fontWeight: "normal" },
+        textStyle: {
+          color: "#e0f7fa",
+          fontSize: 13,
+          letterSpacing: 1,
+          fontWeight: "normal",
+        },
       },
       grid: { left: 40, right: 16, top: 36, bottom: 28 },
       tooltip: {
@@ -324,17 +433,50 @@ function renderCompareCharts(a, b) {
     });
   }
 
-  charts.compareSurvival && charts.compareSurvival.dispose();
-  charts.compareSand && charts.compareSand.dispose();
-  charts.compareScore && charts.compareScore.dispose();
+  ["compareChartSurvival", "compareChartSand", "compareChartScore"].forEach(
+    (k) => {
+      if (charts[k] && charts[k].dispose) {
+        charts[k].dispose();
+        charts[k] = null;
+      }
+    },
+  );
 
-  makeChart("compareChartSurvival", "成活率对比曲线", "survivalRate", "survivalRate", "%", COMPARE_COLOR_A, COMPARE_COLOR_B);
-  makeChart("compareChartSand", "补砂进度对比曲线", "sandProgress", "sandProgress", "%", COMPARE_COLOR_A, COMPARE_COLOR_B);
-  makeChart("compareChartScore", "成效评分对比曲线", "effectScore", "effectScore", "分", COMPARE_COLOR_A, COMPARE_COLOR_B);
+  makeChart(
+    "compareChartSurvival",
+    "成活率对比曲线",
+    "survivalRate",
+    "survivalRate",
+    "%",
+    COMPARE_COLOR_A,
+    COMPARE_COLOR_B,
+  );
+  makeChart(
+    "compareChartSand",
+    "补砂进度对比曲线",
+    "sandProgress",
+    "sandProgress",
+    "%",
+    COMPARE_COLOR_A,
+    COMPARE_COLOR_B,
+  );
+  makeChart(
+    "compareChartScore",
+    "成效评分对比曲线",
+    "effectScore",
+    "effectScore",
+    "分",
+    COMPARE_COLOR_A,
+    COMPARE_COLOR_B,
+  );
 }
 
 function updateSnapshot() {
-  currentSnapshot = DataManager.getSnapshotAtMonth(appData, currentRange, currentMonthIdx);
+  currentSnapshot = DataManager.getSnapshotAtMonth(
+    appData,
+    currentRange,
+    currentMonthIdx,
+  );
 }
 
 function initTimeline() {
@@ -362,7 +504,8 @@ function initTimeline() {
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     let pct = (clientX - rect.left) / rect.width;
     pct = Math.max(0, Math.min(1, pct));
-    const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+    const monthList =
+      currentRange === 1 ? appData.monthList1 : appData.monthList3;
     const idx = Math.round(pct * (monthList.length - 1));
     if (idx !== currentMonthIdx) {
       currentMonthIdx = idx;
@@ -401,7 +544,8 @@ function initTimeline() {
 
   document.getElementById("nextMonthBtn").addEventListener("click", () => {
     stopPlay();
-    const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+    const monthList =
+      currentRange === 1 ? appData.monthList1 : appData.monthList3;
     if (currentMonthIdx < monthList.length - 1) {
       currentMonthIdx++;
       updateSnapshot();
@@ -415,7 +559,9 @@ function initTimeline() {
 
   document.querySelectorAll(".speed-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+      document
+        .querySelectorAll(".speed-btn")
+        .forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       playSpeed = parseInt(btn.dataset.speed);
       if (isPlaying) {
@@ -427,7 +573,8 @@ function initTimeline() {
 
   document.getElementById("resetTimelineBtn").addEventListener("click", () => {
     stopPlay();
-    const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+    const monthList =
+      currentRange === 1 ? appData.monthList1 : appData.monthList3;
     currentMonthIdx = monthList.length - 1;
     updateSnapshot();
     renderAll();
@@ -437,7 +584,8 @@ function initTimeline() {
 }
 
 function buildTimelineTicks() {
-  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  const monthList =
+    currentRange === 1 ? appData.monthList1 : appData.monthList3;
   const ticksEl = document.getElementById("timelineTicks");
   let html = "";
   monthList.forEach((m, i) => {
@@ -453,7 +601,8 @@ function buildTimelineTicks() {
 }
 
 function updateTimelineUI() {
-  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  const monthList =
+    currentRange === 1 ? appData.monthList1 : appData.monthList3;
   const pct = (currentMonthIdx / (monthList.length - 1)) * 100;
   const month = monthList[currentMonthIdx];
   document.getElementById("timelineProgress").style.width = pct + "%";
@@ -468,7 +617,8 @@ function togglePlay() {
 }
 
 function startPlay() {
-  const monthList = currentRange === 1 ? appData.monthList1 : appData.monthList3;
+  const monthList =
+    currentRange === 1 ? appData.monthList1 : appData.monthList3;
   if (currentMonthIdx >= monthList.length - 1) {
     currentMonthIdx = 0;
     updateSnapshot();
@@ -525,8 +675,14 @@ function renderAlerts() {
 
   list.innerHTML = alerts
     .map((a) => {
-      const gapText = a.overloaded ? `超载 ${a.gap}${a.unit}` : `差 ${a.gap}${a.unit}`;
-      const typeText = a.overloaded ? "过载预警" : a.type === "survival" ? "成活率低" : "补砂滞后";
+      const gapText = a.overloaded
+        ? `超载 ${a.gap}${a.unit}`
+        : `差 ${a.gap}${a.unit}`;
+      const typeText = a.overloaded
+        ? "过载预警"
+        : a.type === "survival"
+          ? "成活率低"
+          : "补砂滞后";
       return `
       <div class="alert-item type-${a.type}" data-target-type="${a.targetType}" data-target-id="${a.targetId}">
         <div class="alert-item-header">
@@ -572,6 +728,7 @@ function focusMapPoint(id) {
 
 function showShorelineDetail(shoreline) {
   currentDetailShoreline = shoreline;
+  if (!isAnyModalOpen()) pauseBackgroundActivities();
   document.getElementById("modalTitle").textContent =
     shoreline.name + " · 修复工程明细";
   const body = document.getElementById("modalBody");
@@ -658,6 +815,10 @@ function renderStats() {
 function animateNumber(id, target, decimals = 0) {
   const el = document.getElementById(id);
   if (!el) return;
+  if (numberAnimRafs.has(id)) {
+    cancelAnimationFrame(numberAnimRafs.get(id));
+    numberAnimRafs.delete(id);
+  }
   const end = parseFloat(target);
   const duration = 1000;
   const start = performance.now();
@@ -667,9 +828,13 @@ function animateNumber(id, target, decimals = 0) {
     const eased = 1 - Math.pow(1 - p, 3);
     const val = from + (end - from) * eased;
     el.textContent = val.toFixed(decimals);
-    if (p < 1) requestAnimationFrame(frame);
+    if (p < 1) {
+      numberAnimRafs.set(id, requestAnimationFrame(frame));
+    } else {
+      numberAnimRafs.delete(id);
+    }
   }
-  requestAnimationFrame(frame);
+  numberAnimRafs.set(id, requestAnimationFrame(frame));
 }
 
 function renderCharts() {
@@ -692,8 +857,12 @@ function renderShorelineChart() {
 
   const curMonth = currentSnapshot.month;
   const markIdx = xData.findIndex((m) => m >= curMonth);
-  const markLineData = markIdx >= 0 ? [{ xAxis: xData[markIdx] }] : [{ xAxis: xData[xData.length - 1] }];
+  const markLineData =
+    markIdx >= 0
+      ? [{ xAxis: xData[markIdx] }]
+      : [{ xAxis: xData[xData.length - 1] }];
 
+  charts.shoreline.clear();
   charts.shoreline.setOption({
     backgroundColor: "transparent",
     grid: { left: 50, right: 55, top: 40, bottom: 30 },
@@ -753,13 +922,16 @@ function renderShorelineChart() {
             { offset: 1, color: "rgba(0,229,204,0.02)" },
           ]),
         },
-        markLine: markIdx >= 0 ? {
-          silent: true,
-          symbol: "none",
-          lineStyle: { color: "#ffd54f", type: "dashed", width: 2 },
-          label: { formatter: curMonth, color: "#ffd54f", fontSize: 10 },
-          data: markLineData,
-        } : undefined,
+        markLine:
+          markIdx >= 0
+            ? {
+                silent: true,
+                symbol: "none",
+                lineStyle: { color: "#ffd54f", type: "dashed", width: 2 },
+                label: { formatter: curMonth, color: "#ffd54f", fontSize: 10 },
+                data: markLineData,
+              }
+            : undefined,
       },
       {
         name: "累计补砂方量(万m³)",
@@ -788,6 +960,7 @@ function renderVegetationChart() {
   if (!charts.vegetation) charts.vegetation = echarts.init(el);
   const v = currentSnapshot.vegetation;
 
+  charts.vegetation.clear();
   charts.vegetation.setOption({
     backgroundColor: "transparent",
     series: [
@@ -804,7 +977,10 @@ function renderVegetationChart() {
           width: 14,
           itemStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-              { offset: 0, color: v.overall >= v.target ? "#66bb6a" : "#ef5350" },
+              {
+                offset: 0,
+                color: v.overall >= v.target ? "#66bb6a" : "#ef5350",
+              },
               { offset: 0.5, color: "#00e5cc" },
               { offset: 1, color: "#42a5f5" },
             ]),
@@ -861,6 +1037,7 @@ function renderTouristChart() {
   if (!charts.tourist) charts.tourist = echarts.init(el);
   const data = currentSnapshot.tourist;
 
+  charts.tourist.clear();
   charts.tourist.setOption({
     backgroundColor: "transparent",
     grid: { left: 60, right: 20, top: 40, bottom: 35 },
@@ -904,7 +1081,12 @@ function renderTouristChart() {
           silent: true,
           symbol: "none",
           lineStyle: { color: "#ef5350", type: "dashed", width: 1.5 },
-          label: { formatter: `承载警戒线 ${DataManager.TARGET_THRESHOLDS.touristCapacity}%`, color: "#ef5350", fontSize: 10, position: "insideEndTop" },
+          label: {
+            formatter: `承载警戒线 ${DataManager.TARGET_THRESHOLDS.touristCapacity}%`,
+            color: "#ef5350",
+            fontSize: 10,
+            position: "insideEndTop",
+          },
           data: [{ yAxis: 0 }],
         },
       },
@@ -913,19 +1095,20 @@ function renderTouristChart() {
         type: "bar",
         data: data.map((d) => ({
           value: d.current,
-          itemStyle: d.capacityUsage > DataManager.TARGET_THRESHOLDS.touristCapacity
-            ? {
-                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: "rgba(239,83,80,0.95)" },
-                  { offset: 1, color: "rgba(239,83,80,0.3)" },
-                ]),
-              }
-            : {
-                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: "rgba(0,229,204,0.9)" },
-                  { offset: 1, color: "rgba(0,229,204,0.25)" },
-                ]),
-              },
+          itemStyle:
+            d.capacityUsage > DataManager.TARGET_THRESHOLDS.touristCapacity
+              ? {
+                  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: "rgba(239,83,80,0.95)" },
+                    { offset: 1, color: "rgba(239,83,80,0.3)" },
+                  ]),
+                }
+              : {
+                  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: "rgba(0,229,204,0.9)" },
+                    { offset: 1, color: "rgba(0,229,204,0.25)" },
+                  ]),
+                },
           borderRadius: [3, 3, 0, 0],
         })),
         barWidth: 14,
@@ -942,6 +1125,7 @@ function renderBusinessChart() {
   const step = Math.max(1, Math.floor(data.length / 8));
   const filtered = data.filter((_, i) => i % step === 0);
 
+  charts.business.clear();
   charts.business.setOption({
     backgroundColor: "transparent",
     grid: { left: 45, right: 20, top: 40, bottom: 35 },
@@ -1002,23 +1186,34 @@ function renderBusinessChart() {
   });
 }
 
+function stopElectricityAnimation() {
+  if (electricityRafId) {
+    cancelAnimationFrame(electricityRafId);
+    electricityRafId = null;
+  }
+  if (electricityIntervalId) {
+    clearInterval(electricityIntervalId);
+    electricityIntervalId = null;
+  }
+}
+
 function updateElectricityDisplay() {
   const data = currentSnapshot.electricity;
-  const elData = currentRange === 1 ? appData.electricity1 : appData.electricity3;
+  const elData =
+    currentRange === 1 ? appData.electricity1 : appData.electricity3;
   document.getElementById("electricityGrowth").textContent =
     `本月增长 +${elData.monthlyGrowth}%`;
-  if (electricityTimer) {
-    clearInterval(electricityTimer);
-    cancelAnimationFrame(electricityTimer);
-  }
+  stopElectricityAnimation();
   startElectricityAnimation();
 }
 
 function startElectricityAnimation() {
+  stopElectricityAnimation();
   const data = currentSnapshot.electricity;
   const el = document.getElementById("electricityNumber");
   if (!el || !data) return;
-  const target = data.cumulative !== undefined ? data.cumulative : data.value * 10;
+  const target =
+    data.cumulative !== undefined ? data.cumulative : data.value * 10;
   const duration = 1500;
   const start = performance.now();
   function frame(now) {
@@ -1026,15 +1221,15 @@ function startElectricityAnimation() {
     const eased = 1 - Math.pow(1 - p, 3);
     el.textContent = (eased * target).toFixed(1);
     if (p < 1) {
-      electricityTimer = requestAnimationFrame(frame);
+      electricityRafId = requestAnimationFrame(frame);
     } else {
-      electricityTimer = setInterval(() => {
+      electricityIntervalId = setInterval(() => {
         const cur = parseFloat(el.textContent);
         el.textContent = (cur + rand(0.05, 0.25)).toFixed(1);
       }, 3500);
     }
   }
-  requestAnimationFrame(frame);
+  electricityRafId = requestAnimationFrame(frame);
 }
 
 function renderMap() {
@@ -1087,8 +1282,10 @@ function renderMap() {
     const isCompareB = compareB === sl.id;
     const extraClasses = [
       isTarget ? "targeted" : "",
-      (isCompareA || isCompareB) ? "highlighted" : "",
-    ].filter(Boolean).join(" ");
+      isCompareA || isCompareB ? "highlighted" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
 
     let ringExtra = "";
     if (isCompareA || isCompareB) {
@@ -1168,11 +1365,15 @@ function renderMap() {
       }
     });
     node.addEventListener("mouseenter", () => {
-      const c2 = node.querySelector("circle:nth-child(2)") || node.querySelector("circle:nth-child(3)");
+      const c2 =
+        node.querySelector("circle:nth-child(2)") ||
+        node.querySelector("circle:nth-child(3)");
       if (c2) c2.setAttribute("r", "13");
     });
     node.addEventListener("mouseleave", () => {
-      const c2 = node.querySelector("circle:nth-child(2)") || node.querySelector("circle:nth-child(3)");
+      const c2 =
+        node.querySelector("circle:nth-child(2)") ||
+        node.querySelector("circle:nth-child(3)");
       if (c2) c2.setAttribute("r", "10");
     });
   });

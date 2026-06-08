@@ -99,14 +99,19 @@ function generateShorelineMonthly(months, startIdx, baseScore) {
   for (let i = 0; i < months; i++) {
     const isStarted = i >= startIdx;
     if (isStarted) {
-      survival = Math.min(99, survival + rand(0.8, 2.8) + (Math.random() < 0.08 ? -rand(1, 3) : 0));
+      survival = Math.min(
+        99,
+        survival + rand(0.8, 2.8) + (Math.random() < 0.08 ? -rand(1, 3) : 0),
+      );
       sandProgress = Math.min(100, sandProgress + rand(1.5, 4.5));
     }
     const effectScore = survival * 0.5 + sandProgress * 0.3 + rand(5, 15);
     series.push({
       survivalRate: parseFloat(survival.toFixed(1)),
       sandProgress: parseFloat(sandProgress.toFixed(1)),
-      effectScore: parseFloat(Math.min(99, Math.max(30, effectScore)).toFixed(1)),
+      effectScore: parseFloat(
+        Math.min(99, Math.max(30, effectScore)).toFixed(1),
+      ),
       effect: getEffectFromScore(Math.min(99, Math.max(30, effectScore))),
     });
   }
@@ -253,7 +258,9 @@ function generateShorelineTrend(years, shorelines, monthList) {
 }
 
 function generateVegetationData(shorelines, monthIdx) {
-  const rates = shorelines.map((s) => s.monthly[Math.min(monthIdx, s.monthly.length - 1)].survivalRate);
+  const rates = shorelines.map(
+    (s) => s.monthly[Math.min(monthIdx, s.monthly.length - 1)].survivalRate,
+  );
   const overall = rates.reduce((a, b) => a + b, 0) / rates.length;
   return {
     overall: parseFloat(overall.toFixed(1)),
@@ -330,7 +337,9 @@ function generateAlerts(shorelines, areas, monthIdx) {
         value: m.survivalRate,
         target: TARGET_THRESHOLDS.survivalRate,
         unit: "%",
-        gap: parseFloat((TARGET_THRESHOLDS.survivalRate - m.survivalRate).toFixed(1)),
+        gap: parseFloat(
+          (TARGET_THRESHOLDS.survivalRate - m.survivalRate).toFixed(1),
+        ),
       });
     }
     if (m.sandProgress < TARGET_THRESHOLDS.sandProgress) {
@@ -344,7 +353,9 @@ function generateAlerts(shorelines, areas, monthIdx) {
         value: m.sandProgress,
         target: TARGET_THRESHOLDS.sandProgress,
         unit: "%",
-        gap: parseFloat((TARGET_THRESHOLDS.sandProgress - m.sandProgress).toFixed(1)),
+        gap: parseFloat(
+          (TARGET_THRESHOLDS.sandProgress - m.sandProgress).toFixed(1),
+        ),
       });
     }
   });
@@ -361,7 +372,9 @@ function generateAlerts(shorelines, areas, monthIdx) {
         value: m.capacityUsage,
         target: TARGET_THRESHOLDS.touristCapacity,
         unit: "%",
-        gap: parseFloat((m.capacityUsage - TARGET_THRESHOLDS.touristCapacity).toFixed(1)),
+        gap: parseFloat(
+          (m.capacityUsage - TARGET_THRESHOLDS.touristCapacity).toFixed(1),
+        ),
         overloaded: true,
       });
     }
@@ -421,10 +434,26 @@ function resetData() {
   return loadData();
 }
 
+function isUIStateValid(state) {
+  if (!state || typeof state !== "object") return false;
+  if (state.range !== undefined && state.range !== 1 && state.range !== 3)
+    return false;
+  if (
+    state.monthIdx !== undefined &&
+    (typeof state.monthIdx !== "number" || state.monthIdx < 0)
+  )
+    return false;
+  return true;
+}
+
 function loadUIState() {
   try {
     const raw = localStorage.getItem(UI_STATE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (isUIStateValid(parsed)) return parsed;
+      console.warn("Cached UI state invalid, discarding...");
+    }
   } catch (e) {
     console.warn("Failed to load UI state", e);
   }
@@ -441,7 +470,8 @@ function saveUIState(state) {
 
 function getSnapshotAtMonth(data, range, monthIdx) {
   const monthList = range === 1 ? data.monthList1 : data.monthList3;
-  const offset = range === 1 ? data.monthList3.length - data.monthList1.length : 0;
+  const offset =
+    range === 1 ? data.monthList3.length - data.monthList1.length : 0;
   const realIdx = offset + monthIdx;
   const shorelines = data.shorelines.map((sl) => {
     const m = sl.monthly[Math.min(realIdx, sl.monthly.length - 1)];
@@ -462,7 +492,9 @@ function getSnapshotAtMonth(data, range, monthIdx) {
     vegetation: generateVegetationData(data.shorelines, realIdx),
     tourist: generateTouristData(data.areas, realIdx),
     alerts: generateAlerts(data.shorelines, data.areas, realIdx),
-    electricity: (range === 1 ? data.electricity1 : data.electricity3).history[monthIdx],
+    electricity: (range === 1 ? data.electricity1 : data.electricity3).history[
+      monthIdx
+    ],
   };
 }
 
