@@ -19,6 +19,20 @@ let currentDetailShoreline = null;
 let targetMapPointId = null;
 const numberAnimRafs = new Map();
 
+let currentFilters = {
+  themeId: "all",
+  areaId: "all",
+  shorelineIds: [],
+};
+
+let activeHighlight = {
+  type: null,
+  id: null,
+};
+
+let favoriteViews = [];
+let currentViewId = null;
+
 const EFFECT_COLORS = {
   excellent: "#66bb6a",
   good: "#42a5f5",
@@ -31,13 +45,25 @@ const COMPARE_COLOR_B = "#ffb74d";
 
 document.addEventListener("DOMContentLoaded", () => {
   appData = DataManager.loadData();
+  favoriteViews = DataManager.loadFavoriteViews();
 
   const savedState = DataManager.loadUIState();
   if (savedState) {
     currentRange = savedState.range || 1;
     compareA = savedState.compareA || null;
     compareB = savedState.compareB || null;
+    if (savedState.filters) {
+      currentFilters = { ...currentFilters, ...savedState.filters };
+    }
+    if (savedState.currentViewId !== undefined) {
+      currentViewId = savedState.currentViewId;
+    }
+  if (savedState.activeHighlight && savedState.activeHighlight.type) {
+    activeHighlight = { ...savedState.activeHighlight };
   }
+  }
+
+  applyDefaultFavoriteView();
 
   document.querySelectorAll(".range-btn").forEach((b) => {
     b.classList.toggle("active", parseInt(b.dataset.range) === currentRange);
@@ -51,6 +77,7 @@ document.addEventListener("DOMContentLoaded", () => {
     currentMonthIdx = monthList.length - 1;
   }
 
+  populateAreaFilter();
   initTimeDisplay();
   initCarousel();
   initRangeSwitch();
@@ -58,10 +85,15 @@ document.addEventListener("DOMContentLoaded", () => {
   initTimeline();
   initAlerts();
   initCompare();
+  initGlobalFilters();
+  initFavoriteViews();
+  initLinkageHighlight();
   updateSnapshot();
   renderAll();
   populateCompareSelects();
   updateCompareSelectionUI();
+  updateFavoriteViewSelect();
+  updateFilterUI();
   startElectricityAnimation();
 
   window.addEventListener("resize", () => {
@@ -80,6 +112,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+function applyDefaultFavoriteView() {
+  if (currentViewId) {
+    const v = favoriteViews.find((x) => x.id === currentViewId);
+    if (v) {
+      currentFilters = { ...v.filters };
+      return;
+    }
+  }
+  const def = favoriteViews.find((v) => v.isDefault);
+  if (def) {
+    currentFilters = { ...def.filters };
+    currentViewId = def.id;
+  }
+}
 
 function cleanupAllResources() {
   stopPlay();
@@ -106,6 +153,9 @@ function persistUIState() {
     monthIdx: currentMonthIdx,
     compareA: compareA,
     compareB: compareB,
+    filters: currentFilters,
+    currentViewId: currentViewId,
+    activeHighlight: activeHighlight,
   });
 }
 
@@ -185,9 +235,15 @@ function resumeBackgroundActivities() {
 function isAnyModalOpen() {
   const detailModal = document.getElementById("detailModal");
   const compareModal = document.getElementById("compareModal");
+  const projectModal = document.getElementById("projectDetailModal");
+  const viewsModal = document.getElementById("viewsModal");
+  const saveViewModal = document.getElementById("saveViewModal");
   return (
     detailModal.classList.contains("active") ||
-    compareModal.classList.contains("active")
+    compareModal.classList.contains("active") ||
+    projectModal.classList.contains("active") ||
+    viewsModal.classList.contains("active") ||
+    saveViewModal.classList.contains("active")
   );
 }
 
@@ -204,23 +260,31 @@ function initModal() {
       if (!isAnyModalOpen()) resumeBackgroundActivities();
     }
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      const detailOpen = modal.classList.contains("active");
-      const compareOpen = document
-        .getElementById("compareModal")
-        .classList.contains("active");
-      modal.classList.remove("active");
-      document.getElementById("compareModal").classList.remove("active");
-      if (detailOpen || compareOpen) {
-        resumeBackgroundActivities();
-      }
-    }
-  });
 
   document.getElementById("addToCompareBtn").addEventListener("click", () => {
     if (!currentDetailShoreline) return;
     addToCompare(currentDetailShoreline.id);
+  });
+
+  document.getElementById("favoriteShorelineBtn").addEventListener("click", () => {
+    if (!currentDetailShoreline) return;
+    toggleShorelineFavorite(currentDetailShoreline.id);
+  });
+
+  const projectModal = document.getElementById("projectDetailModal");
+  document.getElementById("projectModalClose").addEventListener("click", () => {
+    projectModal.classList.remove("active");
+    if (!isAnyModalOpen()) resumeBackgroundActivities();
+  });
+  projectModal.addEventListener("click", (e) => {
+    if (e.target === projectModal) {
+      projectModal.classList.remove("active");
+      if (!isAnyModalOpen()) resumeBackgroundActivities();
+    }
+  });
+  document.getElementById("projectBackBtn").addEventListener("click", () => {
+    projectModal.classList.remove("active");
+    modal.classList.add("active");
   });
 
   const compareModal = document.getElementById("compareModal");
@@ -241,6 +305,49 @@ function initModal() {
   document
     .getElementById("compareBtn")
     .addEventListener("click", openCompareModal);
+
+  const viewsModal = document.getElementById("viewsModal");
+  document.getElementById("viewsModalClose").addEventListener("click", () => {
+    viewsModal.classList.remove("active");
+    if (!isAnyModalOpen()) resumeBackgroundActivities();
+  });
+  viewsModal.addEventListener("click", (e) => {
+    if (e.target === viewsModal) {
+      viewsModal.classList.remove("active");
+      if (!isAnyModalOpen()) resumeBackgroundActivities();
+    }
+  });
+
+  const saveViewModal = document.getElementById("saveViewModal");
+  document.getElementById("saveViewModalClose").addEventListener("click", () => {
+    saveViewModal.classList.remove("active");
+  });
+  saveViewModal.addEventListener("click", (e) => {
+    if (e.target === saveViewModal) {
+      saveViewModal.classList.remove("active");
+    }
+  });
+  document.getElementById("cancelSaveViewBtn").addEventListener("click", () => {
+    saveViewModal.classList.remove("active");
+  });
+  document.getElementById("confirmSaveViewBtn").addEventListener("click", handleSaveViewConfirm);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const modals = ["detailModal", "compareModal", "projectDetailModal", "viewsModal", "saveViewModal"];
+      let wasOpen = false;
+      modals.forEach((id) => {
+        const m = document.getElementById(id);
+        if (m.classList.contains("active")) {
+          m.classList.remove("active");
+          wasOpen = true;
+        }
+      });
+      if (wasOpen && !isAnyModalOpen()) {
+        resumeBackgroundActivities();
+      }
+    }
+  });
 }
 
 function addToCompare(id) {
@@ -476,6 +583,7 @@ function updateSnapshot() {
     appData,
     currentRange,
     currentMonthIdx,
+    currentFilters,
   );
 }
 
@@ -660,7 +768,14 @@ function initAlerts() {}
 function renderAlerts() {
   const list = document.getElementById("alertList");
   const countBadge = document.getElementById("alertCount");
-  const alerts = currentSnapshot.alerts;
+  let alerts = currentSnapshot.alerts;
+
+  if (activeHighlight.type === "area" && activeHighlight.id) {
+    alerts = alerts.filter((a) => a.areaId === activeHighlight.id);
+  } else if (activeHighlight.type === "shoreline" && activeHighlight.id) {
+    alerts = alerts.filter((a) => a.targetId === activeHighlight.id);
+  }
+
   countBadge.textContent = alerts.length;
 
   if (alerts.length === 0) {
@@ -683,8 +798,13 @@ function renderAlerts() {
         : a.type === "survival"
           ? "成活率低"
           : "补砂滞后";
+      const highlightClass =
+        activeHighlight.id &&
+        (activeHighlight.id === a.targetId || activeHighlight.id === a.areaId)
+          ? "highlighted-shoreline"
+          : "";
       return `
-      <div class="alert-item type-${a.type}" data-target-type="${a.targetType}" data-target-id="${a.targetId}">
+      <div class="alert-item type-${a.type} ${highlightClass}" data-target-type="${a.targetType}" data-target-id="${a.targetId}" data-area-id="${a.areaId}">
         <div class="alert-item-header">
           <span class="alert-item-name">${a.name}</span>
           <span class="alert-item-type">${typeText}</span>
@@ -712,12 +832,12 @@ function locateOnMap(targetType, targetId) {
   if (targetType !== "shoreline") {
     const area = appData.areas.find((a) => a.id === targetId);
     if (area) {
-      const parts = area.name.replace("片区", "");
-      const sl = appData.shorelines.find((s) => s.name.includes(parts));
-      if (sl) return focusMapPoint(sl.id);
+      setActiveHighlight("area", targetId);
+      return;
     }
     return;
   }
+  setActiveHighlight("shoreline", targetId);
   focusMapPoint(targetId);
 }
 
@@ -726,12 +846,70 @@ function focusMapPoint(id) {
   renderMap();
 }
 
+function setActiveHighlight(type, id) {
+  if (activeHighlight.type === type && activeHighlight.id === id) {
+    activeHighlight = { type: null, id: null };
+  } else {
+    activeHighlight = { type, id };
+  }
+  persistUIState();
+  renderAll();
+  updateHighlightButton();
+}
+
+function clearActiveHighlight() {
+  activeHighlight = { type: null, id: null };
+  persistUIState();
+  renderAll();
+  updateHighlightButton();
+}
+
+function updateHighlightButton() {
+  const btn = document.getElementById("clearHighlightBtn");
+  if (!btn) return;
+  if (activeHighlight.type) {
+    btn.classList.remove("hidden");
+  } else {
+    btn.classList.add("hidden");
+  }
+}
+
+function initLinkageHighlight() {
+  const btn = document.getElementById("clearHighlightBtn");
+  if (btn) {
+    btn.addEventListener("click", clearActiveHighlight);
+  }
+}
+
+function getHighlightAreaId() {
+  if (activeHighlight.type === "area") return activeHighlight.id;
+  if (activeHighlight.type === "shoreline") {
+    const sl = appData.shorelines.find((s) => s.id === activeHighlight.id);
+    return sl ? sl.areaId : null;
+  }
+  return null;
+}
+
 function showShorelineDetail(shoreline) {
   currentDetailShoreline = shoreline;
   if (!isAnyModalOpen()) pauseBackgroundActivities();
   document.getElementById("modalTitle").textContent =
     shoreline.name + " · 修复工程明细";
-  const body = document.getElementById("modalBody");
+
+  const area = appData.areas.find((a) => a.id === shoreline.areaId);
+  const areaName = area ? area.name : "未分配片区";
+  const themeTags = shoreline.themes
+    .map(
+      (t) =>
+        `<span class="detail-theme-tag theme-${t}">${DataManager.THEMES.find((x) => x.id === t)?.label || t}</span>`,
+    )
+    .join("");
+
+  const favBtn = document.getElementById("favoriteShorelineBtn");
+  const isFav = currentFilters.shorelineIds.includes(shoreline.id);
+  favBtn.textContent = isFav ? "★ 已收藏" : "☆ 收藏";
+  favBtn.classList.toggle("favorited", isFav);
+
   const scoreClass =
     shoreline.effectScore >= 85
       ? "highlight"
@@ -739,6 +917,7 @@ function showShorelineDetail(shoreline) {
         ? ""
         : "warn";
 
+  const body = document.getElementById("modalBody");
   body.innerHTML = `
         <div class="detail-section">
             <div class="detail-section-title">基本信息（${currentSnapshot.month}）</div>
@@ -746,6 +925,11 @@ function showShorelineDetail(shoreline) {
                 <div class="detail-item">
                     <div class="detail-label">修复成效评级</div>
                     <div class="detail-value ${scoreClass}">${DataManager.EFFECT_TEXT[shoreline.effect]} (${shoreline.effectScore.toFixed(1)}分)</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">所属片区</div>
+                    <div class="detail-value">${areaName}</div>
+                    <div class="detail-theme-tags">${themeTags}</div>
                 </div>
                 <div class="detail-item">
                     <div class="detail-label">修复岸段长度</div>
@@ -766,6 +950,10 @@ function showShorelineDetail(shoreline) {
                 <div class="detail-item">
                     <div class="detail-label">开工日期</div>
                     <div class="detail-value">${shoreline.startDate}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">工程投资</div>
+                    <div class="detail-value">${shoreline.investment} 万元</div>
                 </div>
                 <div class="detail-item">
                     <div class="detail-label">设计单位</div>
@@ -792,8 +980,123 @@ function showShorelineDetail(shoreline) {
                   .join("")}
             </div>
         </div>
+        <div class="detail-drill-row">
+            <button class="drill-btn" id="drillToProjectBtn">
+                <span>📊</span> 查看工程阶段与补砂批次明细
+            </button>
+        </div>
     `;
   document.getElementById("detailModal").classList.add("active");
+
+  setTimeout(() => {
+    const drillBtn = document.getElementById("drillToProjectBtn");
+    if (drillBtn) {
+      drillBtn.addEventListener("click", () => {
+        document.getElementById("detailModal").classList.remove("active");
+        showProjectDetail(shoreline);
+      });
+    }
+  }, 30);
+}
+
+function showProjectDetail(shoreline) {
+  if (!isAnyModalOpen()) pauseBackgroundActivities();
+  document.getElementById("projectModalTitle").textContent =
+    shoreline.name + " · 工程阶段与补砂批次明细";
+
+  const body = document.getElementById("projectModalBody");
+  const stagesHtml = shoreline.stages
+    .map((st) => {
+      const statusText = { done: "已完成", doing: "进行中", pending: "待启动" }[st.status];
+      return `
+      <div class="project-stage-item status-${st.status}">
+        <div class="stage-header">
+          <span class="stage-name">${st.name}</span>
+          <span class="stage-status-tag ${st.status}">${statusText}</span>
+        </div>
+        <div class="stage-meta">
+          <span>📅 ${st.startDate} ~ ${st.endDate}</span>
+          <span>🏗 ${st.contractor}</span>
+          <span>📐 ${st.engineer}</span>
+        </div>
+        <div class="stage-progress-bar">
+          <div class="stage-progress-fill" style="width:${st.progress}%;"></div>
+        </div>
+        <div class="stage-progress-label">进度：${st.progress.toFixed(1)}%</div>
+        <div class="stage-desc">${st.description}</div>
+      </div>
+    `;
+    })
+    .join("");
+
+  const totalVolume = shoreline.sandBatches.reduce((s, b) => s + b.volume, 0);
+  const batchAvgVolume = shoreline.sandBatches.length > 0 ? totalVolume / shoreline.sandBatches.length : 0;
+  const batchQuality1 = shoreline.sandBatches.filter((b) => b.quality === "一级").length;
+  const firstDate = shoreline.sandBatches.length > 0 ? shoreline.sandBatches[0].shipDate : "-";
+  const lastDate = shoreline.sandBatches.length > 0 ? shoreline.sandBatches[shoreline.sandBatches.length - 1].shipDate : "-";
+
+  const batchesHtml = shoreline.sandBatches
+    .map(
+      (b) => `
+      <tr>
+        <td>${b.batchNo}</td>
+        <td>${b.shipDate}</td>
+        <td>${b.volume.toFixed(2)} 万m³</td>
+        <td>${b.vessel}</td>
+        <td>${b.source}</td>
+        <td><span class="batch-quality-tag ${b.quality === "一级" ? "level1" : "level2"}">${b.quality}</span></td>
+        <td>${b.grainSize.toFixed(2)} mm</td>
+      </tr>
+    `,
+    )
+    .join("");
+
+  body.innerHTML = `
+    <div class="detail-section">
+      <div class="section-sub-title">🏗 工程阶段进度</div>
+      <div class="project-stage-list">
+        ${stagesHtml}
+      </div>
+    </div>
+    <div class="detail-section sand-batches-section">
+      <div class="section-sub-title">🏖 补砂批次明细</div>
+      <div class="sand-summary">
+        <div class="sand-summary-item">
+          <div class="sand-summary-label">累计补砂</div>
+          <div class="sand-summary-value">${totalVolume.toFixed(2)} 万m³</div>
+        </div>
+        <div class="sand-summary-item">
+          <div class="sand-summary-label">批次数量</div>
+          <div class="sand-summary-value">${shoreline.sandBatches.length} 批</div>
+        </div>
+        <div class="sand-summary-item">
+          <div class="sand-summary-label">一级砂占比</div>
+          <div class="sand-summary-value">${((batchQuality1 / Math.max(1, shoreline.sandBatches.length)) * 100).toFixed(0)}%</div>
+        </div>
+        <div class="sand-summary-item">
+          <div class="sand-summary-label">补砂周期</div>
+          <div class="sand-summary-value" style="font-size:14px;">${firstDate}<br>~ ${lastDate}</div>
+        </div>
+      </div>
+      <table class="batch-table">
+        <thead>
+          <tr>
+            <th>批次</th>
+            <th>发运日期</th>
+            <th>补砂方量</th>
+            <th>运输船舶</th>
+            <th>取砂点</th>
+            <th>砂质等级</th>
+            <th>平均粒径</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${batchesHtml}
+        </tbody>
+      </table>
+    </div>
+  `;
+  document.getElementById("projectDetailModal").classList.add("active");
 }
 
 function renderAll() {
@@ -801,6 +1104,35 @@ function renderAll() {
   renderMap();
   renderCharts();
   renderAlerts();
+  renderFilterBadges();
+  updateHighlightButton();
+}
+
+function renderFilterBadges() {
+  const badge = document.getElementById("filterActiveBadge");
+  if (!badge) return;
+  const parts = [];
+  if (currentFilters.themeId !== "all") {
+    const theme = DataManager.THEMES.find((t) => t.id === currentFilters.themeId);
+    if (theme) parts.push(theme.label);
+  }
+  if (currentFilters.areaId !== "all") {
+    const area = appData.areas.find((a) => a.id === currentFilters.areaId);
+    if (area) parts.push(area.name);
+  }
+  if (currentFilters.shorelineIds && currentFilters.shorelineIds.length > 0) {
+    parts.push(`收藏${currentFilters.shorelineIds.length}个岸段`);
+  }
+  if (activeHighlight.type) {
+    if (activeHighlight.type === "area") {
+      const a = appData.areas.find((x) => x.id === activeHighlight.id);
+      if (a) parts.push(`聚焦：${a.name}`);
+    } else if (activeHighlight.type === "shoreline") {
+      const s = appData.shorelines.find((x) => x.id === activeHighlight.id);
+      if (s) parts.push(`聚焦：${s.name}`);
+    }
+  }
+  badge.textContent = parts.length > 0 ? parts.join(" · ") : "";
 }
 
 function renderStats() {
@@ -960,6 +1292,21 @@ function renderVegetationChart() {
   if (!charts.vegetation) charts.vegetation = echarts.init(el);
   const v = currentSnapshot.vegetation;
 
+  const highlightAreaId = getHighlightAreaId();
+  const vegHint = document.getElementById("vegetationActiveHint");
+  if (vegHint) {
+    if (highlightAreaId) {
+      const data = v.byArea.find((b) => b.areaId === highlightAreaId);
+      vegHint.textContent = data ? `已聚焦${data.areaName}：${data.rate}%` : "";
+    } else {
+      vegHint.textContent = "";
+    }
+  }
+
+  const displayValue = highlightAreaId
+    ? (v.byArea.find((b) => b.areaId === highlightAreaId)?.rate ?? v.overall)
+    : v.overall;
+
   charts.vegetation.clear();
   charts.vegetation.setOption({
     backgroundColor: "transparent",
@@ -979,7 +1326,7 @@ function renderVegetationChart() {
             color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
               {
                 offset: 0,
-                color: v.overall >= v.target ? "#66bb6a" : "#ef5350",
+                color: displayValue >= v.target ? "#66bb6a" : "#ef5350",
               },
               { offset: 0.5, color: "#00e5cc" },
               { offset: 1, color: "#42a5f5" },
@@ -1011,9 +1358,9 @@ function renderVegetationChart() {
           fontWeight: "bold",
           offsetCenter: [0, "0%"],
           formatter: "{value}%",
-          color: v.overall >= v.target ? "#ffffff" : "#ff8a80",
+          color: displayValue >= v.target ? "#ffffff" : "#ff8a80",
         },
-        data: [{ value: v.overall, name: "成活率" }],
+        data: [{ value: displayValue, name: "成活率" }],
       },
     ],
     graphic: [
@@ -1022,12 +1369,78 @@ function renderVegetationChart() {
         left: "center",
         bottom: 18,
         style: {
-          text: `目标值: ${v.target}%  |  ${v.overall >= v.target ? "✓ 已达标" : "⚠ 未达标"}`,
-          fill: v.overall >= v.target ? "#66bb6a" : "#ef5350",
-          fontSize: 12,
+          text: `目标值: ${v.target}%  |  ${displayValue >= v.target ? "✓ 已达标" : "⚠ 未达标"}  |  点击片区查看`,
+          fill: displayValue >= v.target ? "#66bb6a" : "#ef5350",
+          fontSize: 11,
         },
       },
     ],
+  });
+
+  charts.vegetation.off("click");
+  charts.vegetation.on("click", () => {
+    showVegetationAreaPicker();
+  });
+}
+
+function showVegetationAreaPicker() {
+  const pickerId = "vegAreaPicker";
+  let picker = document.getElementById(pickerId);
+  if (picker) {
+    picker.remove();
+    return;
+  }
+  const el = document.getElementById("vegetationChart");
+  if (!el) return;
+  const v = currentSnapshot.vegetation;
+  picker = document.createElement("div");
+  picker.id = pickerId;
+  picker.style.cssText = `
+    position:absolute;
+    top:8px;
+    left:8px;
+    right:8px;
+    background:rgba(0,30,50,0.96);
+    border:1px solid rgba(0,255,200,0.35);
+    border-radius:8px;
+    padding:10px;
+    z-index:10;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  `;
+  const rows = v.byArea
+    .map(
+      (b) => `
+    <div class="veg-area-row" data-area-id="${b.areaId}" style="
+      display:flex;align-items:center;justify-content:space-between;
+      padding:6px 10px;border-radius:4px;cursor:pointer;
+      background:rgba(0,40,60,0.6);border:1px solid rgba(0,255,200,0.15);
+      transition:all 0.2s;font-size:12px;color:#e0f7fa;
+    " onmouseover="this.style.background='rgba(0,80,100,0.7)';this.style.borderColor='rgba(0,255,200,0.4)'" onmouseout="this.style.background='rgba(0,40,60,0.6)';this.style.borderColor='rgba(0,255,200,0.15)'">
+      <span>${b.areaName}（${b.count}段）</span>
+      <span style="color:#00e5cc;font-family:'Courier New',monospace;font-weight:bold;">${b.rate}%</span>
+    </div>
+  `,
+    )
+    .join("");
+  picker.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <span style="color:#00e5cc;font-size:12px;font-weight:600;letter-spacing:1px;">选择片区查看</span>
+      <span id="vegAreaClose" style="color:#80cbc4;cursor:pointer;font-size:14px;">✕</span>
+    </div>
+    ${rows}
+  `;
+  el.style.position = "relative";
+  el.appendChild(picker);
+
+  document.getElementById("vegAreaClose").addEventListener("click", () => picker.remove());
+  picker.querySelectorAll(".veg-area-row").forEach((row) => {
+    row.addEventListener("click", () => {
+      const areaId = row.getAttribute("data-area-id");
+      setActiveHighlight("area", areaId);
+      picker.remove();
+    });
   });
 }
 
@@ -1035,7 +1448,19 @@ function renderTouristChart() {
   const el = document.getElementById("touristChart");
   if (!el) return;
   if (!charts.tourist) charts.tourist = echarts.init(el);
-  const data = currentSnapshot.tourist;
+
+  const highlightAreaId = getHighlightAreaId();
+  const data = currentSnapshot.allTourist || currentSnapshot.tourist;
+
+  const touristHint = document.getElementById("touristActiveHint");
+  if (touristHint) {
+    if (highlightAreaId) {
+      const a = appData.areas.find((x) => x.id === highlightAreaId);
+      touristHint.textContent = a ? `已聚焦${a.name}` : "";
+    } else {
+      touristHint.textContent = "";
+    }
+  }
 
   charts.tourist.clear();
   charts.tourist.setOption({
@@ -1068,7 +1493,12 @@ function renderTouristChart() {
       {
         name: "最大承载量",
         type: "bar",
-        data: data.map((d) => d.capacity),
+        data: data.map((d) => ({
+          value: d.capacity,
+          itemStyle: {
+            opacity: highlightAreaId && d.id !== highlightAreaId ? 0.3 : 1,
+          },
+        })),
         barWidth: 14,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -1093,27 +1523,44 @@ function renderTouristChart() {
       {
         name: "实时在场人数",
         type: "bar",
-        data: data.map((d) => ({
-          value: d.current,
-          itemStyle:
-            d.capacityUsage > DataManager.TARGET_THRESHOLDS.touristCapacity
-              ? {
-                  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                    { offset: 0, color: "rgba(239,83,80,0.95)" },
-                    { offset: 1, color: "rgba(239,83,80,0.3)" },
-                  ]),
-                }
-              : {
-                  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                    { offset: 0, color: "rgba(0,229,204,0.9)" },
-                    { offset: 1, color: "rgba(0,229,204,0.25)" },
-                  ]),
-                },
-          borderRadius: [3, 3, 0, 0],
-        })),
+        data: data.map((d) => {
+          const dimmed = highlightAreaId && d.id !== highlightAreaId;
+          return {
+            value: d.current,
+            itemStyle: {
+              ...(dimmed
+                ? { opacity: 0.3 }
+                : d.capacityUsage > DataManager.TARGET_THRESHOLDS.touristCapacity
+                  ? {
+                      color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: "rgba(239,83,80,0.95)" },
+                        { offset: 1, color: "rgba(239,83,80,0.3)" },
+                      ]),
+                    }
+                  : {
+                      color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: "rgba(0,229,204,0.9)" },
+                        { offset: 1, color: "rgba(0,229,204,0.25)" },
+                      ]),
+                    }),
+              borderRadius: [3, 3, 0, 0],
+            },
+          };
+        }),
         barWidth: 14,
       },
     ],
+  });
+
+  charts.tourist.off("click");
+  charts.tourist.on("click", (params) => {
+    if (params.componentType === "series") {
+      const idx = params.dataIndex;
+      const item = data[idx];
+      if (item && item.id) {
+        setActiveHighlight("area", item.id);
+      }
+    }
   });
 }
 
@@ -1207,178 +1654,525 @@ function updateElectricityDisplay() {
   startElectricityAnimation();
 }
 
-function startElectricityAnimation() {
-  stopElectricityAnimation();
-  const data = currentSnapshot.electricity;
-  const el = document.getElementById("electricityNumber");
-  if (!el || !data) return;
-  const target =
-    data.cumulative !== undefined ? data.cumulative : data.value * 10;
-  const duration = 1500;
-  const start = performance.now();
-  function frame(now) {
-    const p = Math.min((now - start) / duration, 1);
-    const eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = (eased * target).toFixed(1);
-    if (p < 1) {
-      electricityRafId = requestAnimationFrame(frame);
-    } else {
-      electricityIntervalId = setInterval(() => {
-        const cur = parseFloat(el.textContent);
-        el.textContent = (cur + rand(0.05, 0.25)).toFixed(1);
-      }, 3500);
-    }
-  }
-  electricityRafId = requestAnimationFrame(frame);
+function rand(min, max) {
+  return Math.random() * (max - min) + min;
 }
 
 function renderMap() {
   const el = document.getElementById("islandMap");
   if (!el) return;
-  if (charts.map) {
-    charts.map.dispose && charts.map.dispose();
-    charts.map = null;
-  }
-
-  const islandOutline = [];
-  const R = 0.38;
-  for (let i = 0; i <= 72; i++) {
-    const t = (i / 72) * Math.PI * 2;
-    const r =
-      R *
-      (0.82 +
-        Math.sin(t * 3) * 0.06 +
-        Math.cos(t * 5) * 0.04 +
-        Math.sin(t * 7) * 0.025);
-    const x = 0.5 + Math.cos(t) * r;
-    const y = 0.5 + Math.sin(t) * r * 0.68;
-    islandOutline.push([x * 1000, y * 1000]);
-  }
-  const islandPath =
-    "M" + islandOutline.map((p) => p.join(",")).join(" L") + " Z";
-
-  const innerLake = [];
-  for (let i = 0; i <= 36; i++) {
-    const t = (i / 36) * Math.PI * 2;
-    const r = 0.08 + Math.sin(t * 3) * 0.008;
-    const x = 0.45 + Math.cos(t) * r;
-    const y = 0.55 + Math.sin(t) * r * 0.7;
-    innerLake.push([x * 1000, y * 1000]);
-  }
-  const lakePath = "M" + innerLake.map((p) => p.join(",")).join(" L") + " Z";
 
   const shorelines = currentSnapshot.shorelines;
-  let shorelinesSvg = "";
-  shorelines.forEach((sl) => {
-    const cx = sl.cx * 1000;
-    const cy = sl.cy * 1000;
-    const color = EFFECT_COLORS[sl.effect];
-    const shortName = sl.name
-      .replace("岸段", "")
-      .replace("修复区", "")
-      .slice(-5);
-    const isTarget = targetMapPointId === sl.id;
-    const isCompareA = compareA === sl.id;
-    const isCompareB = compareB === sl.id;
-    const extraClasses = [
-      isTarget ? "targeted" : "",
-      isCompareA || isCompareB ? "highlighted" : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
+  const areas = currentSnapshot.areas;
+  const sites = appData.sites;
 
-    let ringExtra = "";
-    if (isCompareA || isCompareB) {
-      const ringColor = isCompareA ? COMPARE_COLOR_A : COMPARE_COLOR_B;
-      ringExtra = `<circle cx="${cx}" cy="${cy}" r="26" fill="none" stroke="${ringColor}" stroke-width="2.5" stroke-dasharray="4 3" opacity="0.9"><animate attributeName="r" values="22;30;22" dur="2s" repeatCount="indefinite"/></circle>`;
+  const highlightAreaId = getHighlightAreaId();
+  const highlightShorelineId =
+    activeHighlight.type === "shoreline" ? activeHighlight.id : null;
+
+  const mapW = 620;
+  const mapH = 480;
+
+  const areaPolygons = {
+    area_0:
+      "M420,80 L500,60 L560,100 L570,170 L510,200 L440,190 L400,140 Z",
+    area_1:
+      "M180,260 L260,240 L320,280 L310,360 L250,390 L180,370 L150,310 Z",
+    area_2:
+      "M60,120 L140,90 L200,120 L190,200 L130,230 L60,200 L40,150 Z",
+    area_3:
+      "M380,320 L460,290 L520,330 L510,410 L440,440 L370,410 L350,360 Z",
+    area_4:
+      "M280,60 L360,50 L400,90 L380,160 L310,180 L250,150 L240,100 Z",
+  };
+
+  const areaCenters = {
+    area_0: { x: 485, y: 130 },
+    area_1: { x: 235, y: 315 },
+    area_2: { x: 115, y: 155 },
+    area_3: { x: 440, y: 365 },
+    area_4: { x: 320, y: 110 },
+  };
+
+  const slPoints = [
+    { x: 490, y: 110 },
+    { x: 100, y: 170 },
+    { x: 510, y: 150 },
+    { x: 260, y: 130 },
+    { x: 220, y: 320 },
+    { x: 160, y: 340 },
+    { x: 450, y: 380 },
+    { x: 390, y: 390 },
+    { x: 320, y: 90 },
+    { x: 280, y: 300 },
+  ];
+
+  let areaShapes = "";
+  areas.forEach((area) => {
+    const d = areaPolygons[area.id] || "";
+    const isHighlighted = highlightAreaId === area.id;
+    const dimmed = highlightAreaId && highlightAreaId !== area.id;
+    const fillColor = isHighlighted
+      ? "rgba(255,213,79,0.25)"
+      : "rgba(0,229,204,0.08)";
+    const strokeColor = isHighlighted
+      ? "#ffd54f"
+      : "rgba(0,229,204,0.35)";
+    const opacity = dimmed ? 0.35 : 1;
+    areaShapes += `
+      <path class="map-area" d="${d}"
+        fill="${fillColor}"
+        stroke="${strokeColor}"
+        stroke-width="1.5"
+        opacity="${opacity}"
+        data-area-id="${area.id}"
+        style="cursor:pointer;transition:all 0.3s;" />
+    `;
+    const c = areaCenters[area.id];
+    if (c) {
+      areaShapes += `
+        <text x="${c.x}" y="${c.y}"
+          text-anchor="middle"
+          fill="${isHighlighted ? "#ffd54f" : "#80cbc4"}"
+          font-size="13"
+          font-weight="600"
+          opacity="${opacity}"
+          style="pointer-events:none;letter-spacing:1px;">${area.name}</text>
+      `;
     }
+  });
 
-    shorelinesSvg += `
-      <g class="map-point shoreline-point ${extraClasses}" data-id="${sl.id}" style="cursor:pointer;">
-        ${ringExtra}
-        <circle cx="${cx}" cy="${cy}" r="18" fill="${color}" opacity="0.2">
-          <animate attributeName="r" values="16;26;16" dur="2.5s" repeatCount="indefinite"/>
-          <animate attributeName="opacity" values="0.35;0;0.35" dur="2.5s" repeatCount="indefinite"/>
+  let pointShapes = "";
+  shorelines.forEach((sl, i) => {
+    const p = slPoints[i % slPoints.length];
+    if (!p) return;
+    const color = EFFECT_COLORS[sl.effect] || "#00e5cc";
+    const isTarget = targetMapPointId === sl.id;
+    const isHighlighted = highlightShorelineId === sl.id;
+    const inHighlightArea =
+      highlightAreaId && sl.areaId === highlightAreaId;
+    const dimmed =
+      (highlightAreaId && !inHighlightArea) ||
+      (highlightShorelineId && !isHighlighted);
+
+    const pulseR = isTarget || isHighlighted ? 18 : 14;
+    const r = isTarget || isHighlighted ? 9 : 7;
+    const strokeColor = isHighlighted ? "#ffd54f" : color;
+    const strokeW = isHighlighted ? 3 : 2;
+    const opacity = dimmed ? 0.3 : 1;
+
+    pointShapes += `
+      <g class="map-point ${isHighlighted ? "highlighted-shoreline" : ""} ${
+      dimmed ? "dimmed" : ""
+    } ${inHighlightArea ? "area-highlighted" : ""}"
+        data-shoreline-id="${sl.id}"
+        style="cursor:pointer;opacity:${opacity};transition:all 0.3s;">
+        <circle cx="${p.x}" cy="${p.y}" r="${pulseR}"
+          fill="none" stroke="${strokeColor}" stroke-width="1" opacity="0.5">
+          <animate attributeName="r" values="${pulseR};${pulseR + 8};${pulseR}"
+            dur="2.5s" repeatCount="indefinite" />
+          <animate attributeName="opacity" values="0.6;0;0.6"
+            dur="2.5s" repeatCount="indefinite" />
         </circle>
-        <circle cx="${cx}" cy="${cy}" r="10" fill="${color}" stroke="#fff" stroke-width="1.5" style="filter: drop-shadow(0 0 6px ${color});"/>
-        <text x="${cx}" y="${cy + 32}" text-anchor="middle" fill="#e0f7fa" font-size="16" font-weight="500" style="paint-order: stroke; stroke: rgba(0,20,40,0.9); stroke-width: 3px;">${shortName}</text>
+        <circle cx="${p.x}" cy="${p.y}" r="${r}"
+          fill="${color}" stroke="${strokeColor}" stroke-width="${strokeW}"
+          filter="drop-shadow(0 0 6px ${strokeColor})" />
+        <circle cx="${p.x}" cy="${p.y}" r="${r - 3}"
+          fill="rgba(255,255,255,0.4)" />
+        <text x="${p.x}" y="${p.y + r + 14}"
+          text-anchor="middle"
+          fill="${isHighlighted ? "#ffd54f" : "#e0f7fa"}"
+          font-size="10"
+          font-weight="500"
+          style="pointer-events:none;text-shadow:0 0 4px rgba(0,0,0,0.8);">${sl.name.slice(-6)}</text>
       </g>
     `;
   });
 
-  let sitesSvg = "";
-  appData.sites.forEach((s) => {
-    const cx = s.cx * 1000;
-    const cy = s.cy * 1000;
-    const color = EFFECT_COLORS[s.effect];
-    const shortName = s.name.slice(0, 4);
-    sitesSvg += `
-      <g class="map-point site-point">
-        <rect x="${cx - 5}" y="${cy - 5}" width="10" height="10" fill="${color}" transform="rotate(45 ${cx} ${cy})" style="filter: drop-shadow(0 0 4px ${color});"/>
-        <text x="${cx + 10}" y="${cy + 4}" fill="#b2dfdb" font-size="13">${shortName}</text>
+  let siteShapes = "";
+  sites.forEach((site, i) => {
+    const sx = 70 + (i * 53) % 500;
+    const sy = 60 + ((i * 71) % 380);
+    siteShapes += `
+      <g class="map-site" style="pointer-events:none;">
+        <rect x="${sx - 5}" y="${sy - 5}" width="10" height="10"
+          fill="#ffb74d" opacity="0.85"
+          transform="rotate(45 ${sx} ${sy})" />
+        <text x="${sx}" y="${sy + 16}" text-anchor="middle"
+          fill="#ffcc80" font-size="9" opacity="0.8">${site.name.slice(0, 4)}</text>
       </g>
     `;
   });
 
   el.innerHTML = `
-    <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;">
+    <svg viewBox="0 0 ${mapW} ${mapH}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
       <defs>
-        <radialGradient id="oceanGrad" cx="50%" cy="50%" r="60%">
-          <stop offset="0%" stop-color="rgba(0,100,120,0.1)"/>
-          <stop offset="100%" stop-color="rgba(0,50,80,0.02)"/>
+        <radialGradient id="mapGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(0,229,204,0.15)" />
+          <stop offset="100%" stop-color="rgba(0,229,204,0)" />
         </radialGradient>
-        <linearGradient id="islandGrad" x1="20%" y1="0%" x2="80%" y2="100%">
-          <stop offset="0%" stop-color="rgba(76,175,80,0.55)"/>
-          <stop offset="40%" stop-color="rgba(46,125,50,0.65)"/>
-          <stop offset="100%" stop-color="rgba(0,105,92,0.55)"/>
-        </linearGradient>
-        <filter id="islandGlow">
-          <feGaussianBlur stdDeviation="4" result="blur"/>
-          <feMerge>
-            <feMergeNode in="blur"/>
-            <feMergeNode in="SourceGraphic"/>
-          </feMerge>
+        <filter id="glow">
+          <feGaussianBlur stdDeviation="2" result="coloredBlur" />
+          <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
       </defs>
-      <rect x="0" y="0" width="1000" height="1000" fill="url(#oceanGrad)"/>
-      <path d="${islandPath}" fill="url(#islandGrad)" stroke="rgba(0,229,204,0.55)" stroke-width="3" filter="url(#islandGlow)"/>
-      <path d="${lakePath}" fill="rgba(0,150,180,0.5)" stroke="rgba(0,200,230,0.5)" stroke-width="1.5"/>
-      ${shorelinesSvg}
-      ${sitesSvg}
+      <ellipse cx="${mapW / 2}" cy="${mapH / 2}" rx="${mapW / 2 - 10}" ry="${
+    mapH / 2 - 10
+  }" fill="url(#mapGlow)" />
+      ${areaShapes}
+      ${siteShapes}
+      ${pointShapes}
     </svg>
   `;
+
+  const badge = document.getElementById("mapFilterBadge");
+  if (badge) {
+    const parts = [];
+    if (currentFilters.themeId !== "all") {
+      const t = DataManager.THEMES.find(
+        (x) => x.id === currentFilters.themeId,
+      );
+      if (t) parts.push(t.label);
+    }
+    if (currentFilters.areaId !== "all") {
+      const a = appData.areas.find((x) => x.id === currentFilters.areaId);
+      if (a) parts.push(a.name);
+    }
+    if (
+      currentFilters.shorelineIds &&
+      currentFilters.shorelineIds.length > 0
+    ) {
+      parts.push(`收藏${currentFilters.shorelineIds.length}段`);
+    }
+    badge.textContent = parts.length > 0 ? parts.join(" · ") : "";
+  }
+
+  el.querySelectorAll(".map-area").forEach((node) => {
+    node.addEventListener("click", () => {
+      const areaId = node.getAttribute("data-area-id");
+      setActiveHighlight("area", areaId);
+    });
+    node.addEventListener("mouseenter", () => {
+      node.setAttribute("fill", "rgba(255,213,79,0.2)");
+    });
+    node.addEventListener("mouseleave", () => {
+      const areaId = node.getAttribute("data-area-id");
+      const isHl = highlightAreaId === areaId;
+      node.setAttribute(
+        "fill",
+        isHl ? "rgba(255,213,79,0.25)" : "rgba(0,229,204,0.08)",
+      );
+    });
+  });
+
+  el.querySelectorAll(".map-point").forEach((node) => {
+    node.addEventListener("click", () => {
+      const id = node.getAttribute("data-shoreline-id");
+      const sl = appData.shorelines.find((s) => s.id === id);
+      if (sl) {
+        targetMapPointId = id;
+        setActiveHighlight("shoreline", id);
+        showShorelineDetail(sl);
+      }
+    });
+  });
 
   if (targetMapPointId) {
     setTimeout(() => {
       targetMapPointId = null;
-    }, 4000);
+    }, 2000);
+  }
+}
+
+function populateAreaFilter() {
+  const sel = document.getElementById("areaFilterSelect");
+  if (!sel) return;
+  const opts =
+    '<option value="all">全部片区</option>' +
+    appData.areas
+      .map((a) => `<option value="${a.id}">${a.name}</option>`)
+      .join("");
+  sel.innerHTML = opts;
+}
+
+function initGlobalFilters() {
+  document.querySelectorAll(".theme-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const theme = chip.getAttribute("data-theme");
+      currentFilters.themeId = theme;
+      currentViewId = null;
+      document
+        .querySelectorAll(".theme-chip")
+        .forEach((c) => c.classList.toggle("active", c === chip));
+      updateSnapshot();
+      renderAll();
+      persistUIState();
+      updateFavoriteViewSelect();
+    });
+  });
+
+  const areaSel = document.getElementById("areaFilterSelect");
+  if (areaSel) {
+    areaSel.addEventListener("change", (e) => {
+      currentFilters.areaId = e.target.value || "all";
+      currentViewId = null;
+      updateSnapshot();
+      renderAll();
+      persistUIState();
+      updateFavoriteViewSelect();
+    });
   }
 
-  el.querySelectorAll(".shoreline-point").forEach((node) => {
-    node.addEventListener("click", () => {
-      const id = node.getAttribute("data-id");
-      const sl = currentSnapshot.shorelines.find((x) => x.id === id);
-      const orig = appData.shorelines.find((x) => x.id === id);
-      if (sl && orig) {
-        const merged = { ...orig, ...sl, timeline: orig.timeline };
-        showShorelineDetail(merged);
+  const resetBtn = document.getElementById("resetFilterBtn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      currentFilters = { themeId: "all", areaId: "all", shorelineIds: [] };
+      currentViewId = null;
+      clearActiveHighlight();
+      updateFilterUI();
+      updateSnapshot();
+      renderAll();
+      persistUIState();
+      updateFavoriteViewSelect();
+    });
+  }
+}
+
+function updateFilterUI() {
+  document.querySelectorAll(".theme-chip").forEach((c) => {
+    c.classList.toggle("active", c.dataset.theme === currentFilters.themeId);
+  });
+  const areaSel = document.getElementById("areaFilterSelect");
+  if (areaSel) areaSel.value = currentFilters.areaId || "all";
+}
+
+function toggleShorelineFavorite(shorelineId) {
+  const idx = currentFilters.shorelineIds.indexOf(shorelineId);
+  if (idx >= 0) {
+    currentFilters.shorelineIds.splice(idx, 1);
+  } else {
+    currentFilters.shorelineIds.push(shorelineId);
+  }
+  currentViewId = null;
+  const favBtn = document.getElementById("favoriteShorelineBtn");
+  if (favBtn && currentDetailShoreline) {
+    const isFav = currentFilters.shorelineIds.includes(shorelineId);
+    favBtn.textContent = isFav ? "★ 已收藏" : "☆ 收藏";
+    favBtn.classList.toggle("favorited", isFav);
+  }
+  updateSnapshot();
+  renderAll();
+  persistUIState();
+  updateFavoriteViewSelect();
+}
+
+function initFavoriteViews() {
+  const saveBtn = document.getElementById("saveCurrentViewBtn");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", () => {
+      document.getElementById("viewNameInput").value = "";
+      document.getElementById("viewDescInput").value = "";
+      document.getElementById("defaultViewCheck").checked = false;
+      document.getElementById("saveViewModal").classList.add("active");
+    });
+  }
+
+  const manageBtn = document.getElementById("manageViewsBtn");
+  if (manageBtn) {
+    manageBtn.addEventListener("click", openViewsModal);
+  }
+
+  const viewSel = document.getElementById("favoriteViewSelect");
+  if (viewSel) {
+    viewSel.addEventListener("change", (e) => {
+      const viewId = e.target.value;
+      if (!viewId) return;
+      const v = favoriteViews.find((x) => x.id === viewId);
+      if (v) {
+        currentFilters = { ...v.filters };
+        currentViewId = viewId;
+        updateFilterUI();
+        updateSnapshot();
+        renderAll();
+        persistUIState();
       }
     });
-    node.addEventListener("mouseenter", () => {
-      const c2 =
-        node.querySelector("circle:nth-child(2)") ||
-        node.querySelector("circle:nth-child(3)");
-      if (c2) c2.setAttribute("r", "13");
+  }
+}
+
+function updateFavoriteViewSelect() {
+  const sel = document.getElementById("favoriteViewSelect");
+  if (!sel) return;
+  let html = '<option value="">选择视图</option>';
+  favoriteViews.forEach((v) => {
+    const selected = v.id === currentViewId ? "selected" : "";
+    html += `<option value="${v.id}" ${selected}>${
+      v.isDefault ? "★ " : ""
+    }${v.name}</option>`;
+  });
+  sel.innerHTML = html;
+}
+
+function handleSaveViewConfirm() {
+  const nameInput = document.getElementById("viewNameInput");
+  const descInput = document.getElementById("viewDescInput");
+  const defaultCheck = document.getElementById("defaultViewCheck");
+  const name = (nameInput.value || "").trim();
+  if (!name) {
+    nameInput.style.borderColor = "#ef5350";
+    setTimeout(() => (nameInput.style.borderColor = ""), 1500);
+    return;
+  }
+  const viewId = "view_" + Date.now();
+  const newView = {
+    id: viewId,
+    name: name,
+    description: (descInput.value || "").trim(),
+    filters: { ...currentFilters },
+    isDefault: defaultCheck.checked,
+    createdAt: Date.now(),
+  };
+  if (newView.isDefault) {
+    favoriteViews.forEach((v) => (v.isDefault = false));
+  }
+  favoriteViews.push(newView);
+  DataManager.saveFavoriteViews(favoriteViews);
+  currentViewId = viewId;
+  document.getElementById("saveViewModal").classList.remove("active");
+  updateFavoriteViewSelect();
+  persistUIState();
+}
+
+function openViewsModal() {
+  if (!isAnyModalOpen()) pauseBackgroundActivities();
+  document.getElementById("viewsModal").classList.add("active");
+  renderViewsModal();
+}
+
+function renderViewsModal() {
+  const body = document.getElementById("viewsModalBody");
+  if (!body) return;
+  if (favoriteViews.length === 0) {
+    body.innerHTML = `
+      <div style="text-align:center;padding:40px 20px;color:#80cbc4;">
+        <div style="font-size:36px;margin-bottom:12px;">☆</div>
+        <div>暂无收藏视图</div>
+        <div style="font-size:12px;margin-top:8px;opacity:0.7;">通过顶部"保存当前"按钮创建自定义视图</div>
+      </div>
+    `;
+    return;
+  }
+  body.innerHTML = favoriteViews
+    .map((v) => {
+      const themeLabel =
+        v.filters.themeId === "all"
+          ? "全部主题"
+          : DataManager.THEMES.find((t) => t.id === v.filters.themeId)
+              ?.label || v.filters.themeId;
+      const areaLabel =
+        v.filters.areaId === "all"
+          ? "全部片区"
+          : appData.areas.find((a) => a.id === v.filters.areaId)?.name ||
+            v.filters.areaId;
+      const shorelinesLabel =
+        v.filters.shorelineIds && v.filters.shorelineIds.length > 0
+          ? `${v.filters.shorelineIds.length}个收藏岸段`
+          : "";
+      const filtersDesc = [themeLabel, areaLabel, shorelinesLabel]
+        .filter(Boolean)
+        .join(" · ");
+      const defaultBadge = v.isDefault
+        ? '<span class="view-default-badge">默认</span>'
+        : "";
+      return `
+      <div class="view-item ${v.isDefault ? "is-default" : ""}" data-view-id="${v.id}">
+        <div class="view-info">
+          <div class="view-name">${v.name} ${defaultBadge}</div>
+          <div class="view-desc">${v.description || "（无说明）"}</div>
+          <div class="view-meta">${filtersDesc}</div>
+        </div>
+        <div class="view-actions">
+          <button class="view-action-btn view-apply" data-view-id="${v.id}">应用</button>
+          <button class="view-action-btn view-set-default" data-view-id="${v.id}">${v.isDefault ? "取消默认" : "设默认"}</button>
+          <button class="view-action-btn view-delete" data-view-id="${v.id}">删除</button>
+        </div>
+      </div>
+    `;
+    })
+    .join("");
+
+  body.querySelectorAll(".view-apply").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const vid = btn.getAttribute("data-view-id");
+      const v = favoriteViews.find((x) => x.id === vid);
+      if (v) {
+        currentFilters = { ...v.filters };
+        currentViewId = vid;
+        updateFilterUI();
+        updateSnapshot();
+        renderAll();
+        persistUIState();
+        updateFavoriteViewSelect();
+        document.getElementById("viewsModal").classList.remove("active");
+        if (!isAnyModalOpen()) resumeBackgroundActivities();
+      }
     });
-    node.addEventListener("mouseleave", () => {
-      const c2 =
-        node.querySelector("circle:nth-child(2)") ||
-        node.querySelector("circle:nth-child(3)");
-      if (c2) c2.setAttribute("r", "10");
+  });
+
+  body.querySelectorAll(".view-set-default").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const vid = btn.getAttribute("data-view-id");
+      favoriteViews.forEach((v) => {
+        v.isDefault = v.id === vid ? !v.isDefault : false;
+      });
+      DataManager.saveFavoriteViews(favoriteViews);
+      renderViewsModal();
+      updateFavoriteViewSelect();
+      persistUIState();
+    });
+  });
+
+  body.querySelectorAll(".view-delete").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const vid = btn.getAttribute("data-view-id");
+      favoriteViews = favoriteViews.filter((v) => v.id !== vid);
+      if (currentViewId === vid) currentViewId = null;
+      DataManager.saveFavoriteViews(favoriteViews);
+      renderViewsModal();
+      updateFavoriteViewSelect();
+      persistUIState();
     });
   });
 }
 
-function rand(min, max) {
-  return Math.random() * (max - min) + min;
+function startElectricityAnimation() {
+  stopElectricityAnimation();
+  const data =
+    currentRange === 1 ? appData.electricity1 : appData.electricity3;
+  const history = data.history;
+  const el = document.getElementById("electricityNumber");
+  if (!el) return;
+
+  const targetVal = history[currentMonthIdx]?.value || 0;
+  const display = parseFloat(el.textContent) || 0;
+  const from = Math.min(display, targetVal);
+  const to = targetVal;
+  const duration = 1200;
+  const start = performance.now();
+
+  function frame(now) {
+    const p = Math.min((now - start) / duration, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const cur = from + (to - from) * eased;
+    el.textContent = cur.toFixed(1);
+    if (p < 1) {
+      electricityRafId = requestAnimationFrame(frame);
+    } else {
+      electricityIntervalId = setInterval(() => {
+        const jitter = rand(-0.3, 0.3);
+        el.textContent = (to + jitter).toFixed(1);
+      }, 800);
+    }
+  }
+  electricityRafId = requestAnimationFrame(frame);
 }

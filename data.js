@@ -1,11 +1,29 @@
 const STORAGE_KEY = "island_restoration_data_v1";
 const UI_STATE_KEY = "island_restoration_ui_state_v1";
+const FAVORITE_VIEWS_KEY = "island_restoration_favorite_views_v1";
 
 const TARGET_THRESHOLDS = {
   survivalRate: 85,
   sandProgress: 70,
   touristCapacity: 80,
 };
+
+const THEMES = [
+  { id: "shoreline", label: "岸线修复", color: "#00e5cc" },
+  { id: "vegetation", label: "植被恢复", color: "#66bb6a" },
+  { id: "tourism", label: "文旅产业", color: "#ffb74d" },
+  { id: "greenenergy", label: "绿色能源", color: "#ab47bc" },
+];
+
+const STAGE_NAMES = [
+  "前期勘测设计",
+  "岸线地形整治",
+  "沙滩补砂工程",
+  "生态护岸施工",
+  "植被种植工程",
+  "监测系统布设",
+  "竣工验收交付",
+];
 
 const SHORELINE_NAMES = [
   "下大陈南沙滩岸段",
@@ -59,6 +77,16 @@ function randInt(min, max) {
 
 function pick(arr) {
   return arr[randInt(0, arr.length - 1)];
+}
+
+function pickN(arr, n) {
+  const copy = [...arr];
+  const result = [];
+  for (let i = 0; i < n && copy.length > 0; i++) {
+    const idx = randInt(0, copy.length - 1);
+    result.push(copy.splice(idx, 1)[0]);
+  }
+  return result;
 }
 
 function formatDate(date) {
@@ -128,6 +156,105 @@ function generateAreaMonthly(months) {
   return series;
 }
 
+function generateStages(startDate) {
+  const stageCount = randInt(4, 6);
+  const stages = [];
+  let curDate = new Date(startDate);
+  for (let i = 0; i < stageCount; i++) {
+    const durationDays = randInt(25, 65);
+    const startStage = new Date(curDate);
+    curDate = new Date(curDate.getTime() + durationDays * 86400000);
+    const endStage = new Date(curDate);
+    const progress = i < stageCount - 1 ? 100 : parseFloat(rand(30, 98).toFixed(1));
+    stages.push({
+      id: "stage_" + i,
+      name: STAGE_NAMES[Math.min(i, STAGE_NAMES.length - 1)],
+      startDate: formatDate(startStage),
+      endDate: formatDate(endStage),
+      progress: progress,
+      status: progress >= 100 ? "done" : progress >= 50 ? "doing" : "pending",
+      contractor: pick([
+        "大陈岛建设集团",
+        "台州市海洋工程公司",
+        "浙江围海建设",
+        "东海基础工程有限公司",
+      ]),
+      engineer: pick([
+        "浙江省海洋科学院",
+        "中交上海航道局",
+        "东海海洋工程研究院",
+      ]),
+      description: [
+        "采用生态修复技术，最大程度保护原有海洋生态环境",
+        "严格按照国家海洋工程施工规范执行",
+        "引入国际先进的岸线整治工艺",
+        "结合本地海洋环境特点定制化施工方案",
+      ][randInt(0, 3)],
+    });
+  }
+  return stages;
+}
+
+function generateSandBatches(startDate, totalVolume) {
+  const batchCount = randInt(3, 7);
+  const batches = [];
+  let remainingVolume = totalVolume;
+  let curDate = new Date(startDate);
+  curDate = new Date(curDate.getTime() + randInt(10, 30) * 86400000);
+  for (let i = 0; i < batchCount; i++) {
+    const isLast = i === batchCount - 1;
+    const volume = isLast
+      ? parseFloat(remainingVolume.toFixed(2))
+      : parseFloat(rand(totalVolume * 0.1, totalVolume * 0.3).toFixed(2));
+    remainingVolume -= volume;
+    const shipDate = new Date(curDate);
+    curDate = new Date(curDate.getTime() + randInt(5, 15) * 86400000);
+    batches.push({
+      id: "batch_" + i,
+      batchNo: `第${i + 1}批次`,
+      shipDate: formatDate(shipDate),
+      volume: volume,
+      vessel: pick([
+        "浙海工001号",
+        "东海疏浚18号",
+        "远洋砂驳206",
+        "台航挖砂03",
+        "大陈运砂07",
+      ]),
+      source: pick([
+        "台州湾指定采砂区",
+        "东海深海取砂点A",
+        "温州近海采砂许可区",
+        "外海合规采砂点B",
+      ]),
+      quality: pick(["一级", "一级", "一级", "二级"]),
+      grainSize: parseFloat(rand(0.2, 0.8).toFixed(2)),
+    });
+  }
+  return batches;
+}
+
+function assignAreaToShoreline(idx) {
+  const areaIdxs = [0, 1, 0, 4, 1, 2, 3, 2, 3, 1];
+  return "area_" + areaIdxs[idx % areaIdxs.length];
+}
+
+function assignThemesToShoreline(idx) {
+  const themeSets = [
+    ["shoreline", "vegetation"],
+    ["shoreline", "tourism"],
+    ["shoreline", "vegetation", "tourism"],
+    ["shoreline"],
+    ["shoreline", "tourism"],
+    ["vegetation", "tourism"],
+    ["shoreline", "vegetation", "greenenergy"],
+    ["vegetation", "tourism"],
+    ["tourism", "greenenergy"],
+    ["shoreline", "tourism"],
+  ];
+  return themeSets[idx % themeSets.length];
+}
+
 function generateShorelines(months) {
   const shorelines = [];
   for (let i = 0; i < SHORELINE_NAMES.length; i++) {
@@ -142,28 +269,28 @@ function generateShorelines(months) {
     const latest = monthly[monthly.length - 1];
     const sandVolume = rand(2, 18);
     const startDate = new Date(2023, randInt(0, 8), randInt(1, 28));
-    const stages = randInt(2, 4);
+    const stages = generateStages(startDate);
+    const sandBatches = generateSandBatches(startDate, sandVolume);
     const timeline = [];
     let curDate = new Date(startDate);
-    for (let s = 0; s < stages; s++) {
-      const days = randInt(20, 60);
-      curDate = new Date(curDate.getTime() + days * 86400000);
+    stages.forEach((st) => {
       timeline.push({
-        date: formatDate(curDate),
-        event: [
-          "岸线地形勘测完成",
-          "沙滩补砂工程启动",
-          "生态护岸施工",
-          "植被种植工程",
-          "监测系统布设",
-          "竣工验收",
-        ][Math.min(s, 5)],
+        date: st.startDate,
+        event: st.name + "启动",
       });
-    }
+      if (st.progress >= 100) {
+        timeline.push({
+          date: st.endDate,
+          event: st.name + "完成",
+        });
+      }
+    });
 
     shorelines.push({
       id: "sl_" + i,
       name: SHORELINE_NAMES[i],
+      areaId: assignAreaToShoreline(i),
+      themes: assignThemesToShoreline(i),
       length: parseFloat(length.toFixed(2)),
       sandVolume: parseFloat(sandVolume.toFixed(1)),
       effect: latest.effect,
@@ -172,6 +299,8 @@ function generateShorelines(months) {
       investment: randInt(800, 3500),
       startDate: formatDate(startDate),
       timeline: timeline,
+      stages: stages,
+      sandBatches: sandBatches,
       engineer: pick([
         "浙江省海洋科学院",
         "中交上海航道局",
@@ -257,11 +386,33 @@ function generateShorelineTrend(years, shorelines, monthList) {
   return data;
 }
 
-function generateVegetationData(shorelines, monthIdx) {
+function generateVegetationData(shorelines, areas, monthIdx) {
   const rates = shorelines.map(
     (s) => s.monthly[Math.min(monthIdx, s.monthly.length - 1)].survivalRate,
   );
   const overall = rates.reduce((a, b) => a + b, 0) / rates.length;
+  const byArea = areas.map((area) => {
+    const areaShorelines = shorelines.filter((s) => s.areaId === area.id);
+    if (areaShorelines.length === 0) {
+      return {
+        areaId: area.id,
+        areaName: area.name,
+        rate: parseFloat(rand(75, 95).toFixed(1)),
+        count: 0,
+      };
+    }
+    const areaRates = areaShorelines.map(
+      (s) => s.monthly[Math.min(monthIdx, s.monthly.length - 1)].survivalRate,
+    );
+    return {
+      areaId: area.id,
+      areaName: area.name,
+      rate: parseFloat(
+        (areaRates.reduce((a, b) => a + b, 0) / areaRates.length).toFixed(1),
+      ),
+      count: areaShorelines.length,
+    };
+  });
   return {
     overall: parseFloat(overall.toFixed(1)),
     forest: parseFloat(rand(85, 96).toFixed(1)),
@@ -269,6 +420,7 @@ function generateVegetationData(shorelines, monthIdx) {
     grass: parseFloat(rand(88, 97).toFixed(1)),
     wetland: parseFloat(rand(80, 92).toFixed(1)),
     target: TARGET_THRESHOLDS.survivalRate,
+    byArea: byArea,
   };
 }
 
@@ -276,6 +428,7 @@ function generateTouristData(areas, monthIdx) {
   return areas.map((area) => {
     const m = area.monthly[Math.min(monthIdx, area.monthly.length - 1)];
     return {
+      id: area.id,
       name: area.name,
       capacity: area.capacity,
       current: Math.floor(area.capacity * (m.capacityUsage / 100)),
@@ -332,6 +485,7 @@ function generateAlerts(shorelines, areas, monthIdx) {
         type: "survival",
         targetId: sl.id,
         targetType: "shoreline",
+        areaId: sl.areaId,
         name: sl.name,
         metric: "植被成活率",
         value: m.survivalRate,
@@ -348,6 +502,7 @@ function generateAlerts(shorelines, areas, monthIdx) {
         type: "sand",
         targetId: sl.id,
         targetType: "shoreline",
+        areaId: sl.areaId,
         name: sl.name,
         metric: "补砂进度",
         value: m.sandProgress,
@@ -367,6 +522,7 @@ function generateAlerts(shorelines, areas, monthIdx) {
         type: "capacity",
         targetId: area.id,
         targetType: "area",
+        areaId: area.id,
         name: area.name,
         metric: "客流承载率",
         value: m.capacityUsage,
@@ -409,6 +565,35 @@ function loadData() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.shorelines && parsed.sites) {
+        parsed.shorelines = parsed.shorelines.map((sl, idx) => {
+          const startDate = sl.startDate
+            ? new Date(sl.startDate)
+            : new Date(2023, randInt(0, 8), randInt(1, 28));
+          return {
+            ...sl,
+            areaId: sl.areaId || assignAreaToShoreline(idx),
+            themes: sl.themes || assignThemesToShoreline(idx),
+            stages: sl.stages || generateStages(startDate),
+            sandBatches: sl.sandBatches || generateSandBatches(startDate, sl.sandVolume || rand(2, 18)),
+            engineer: sl.engineer || pick(["浙江省海洋科学院", "中交上海航道局", "东海海洋工程研究院"]),
+            contractor: sl.contractor || pick(["浙江海洋工程有限公司", "华东建设集团", "东海修复工程公司"]),
+          };
+        });
+        if (!parsed.areas && parsed.shorelines.length > 0) {
+          parsed.areas = AREA_NAMES.map((name, idx) => ({
+            id: "area_" + idx,
+            name: name,
+            capacity: randInt(800, 3000),
+            monthly: [],
+          }));
+          const monthCount = parsed.monthList3 ? parsed.monthList3.length : 36;
+          parsed.areas.forEach((area) => {
+            area.monthly = [];
+            for (let i = 0; i < monthCount; i++) {
+              area.monthly.push({ capacityUsage: rand(55, 95) });
+            }
+          });
+        }
         return parsed;
       }
     }
@@ -428,9 +613,31 @@ function saveData(data) {
   }
 }
 
+function loadFavoriteViews() {
+  try {
+    const raw = localStorage.getItem(FAVORITE_VIEWS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {
+    console.warn("Failed to load favorite views", e);
+  }
+  return [];
+}
+
+function saveFavoriteViews(views) {
+  try {
+    localStorage.setItem(FAVORITE_VIEWS_KEY, JSON.stringify(views));
+  } catch (e) {
+    console.error("Save favorite views failed:", e);
+  }
+}
+
 function resetData() {
   localStorage.removeItem(STORAGE_KEY);
   localStorage.removeItem(UI_STATE_KEY);
+  localStorage.removeItem(FAVORITE_VIEWS_KEY);
   return loadData();
 }
 
@@ -468,12 +675,13 @@ function saveUIState(state) {
   }
 }
 
-function getSnapshotAtMonth(data, range, monthIdx) {
+function getSnapshotAtMonth(data, range, monthIdx, filters = {}) {
   const monthList = range === 1 ? data.monthList1 : data.monthList3;
   const offset =
     range === 1 ? data.monthList3.length - data.monthList1.length : 0;
   const realIdx = offset + monthIdx;
-  const shorelines = data.shorelines.map((sl) => {
+
+  let shorelines = data.shorelines.map((sl, idx) => {
     const m = sl.monthly[Math.min(realIdx, sl.monthly.length - 1)];
     return {
       ...sl,
@@ -482,19 +690,47 @@ function getSnapshotAtMonth(data, range, monthIdx) {
       vegetationCoverage: m.survivalRate,
       sandProgress: m.sandProgress,
       survivalRate: m.survivalRate,
+      themes: sl.themes || assignThemesToShoreline(idx),
+      areaId: sl.areaId || assignAreaToShoreline(idx),
     };
   });
+
+  if (filters.themeId && filters.themeId !== "all") {
+    shorelines = shorelines.filter(
+      (sl) => sl.themes && sl.themes.includes(filters.themeId),
+    );
+  }
+  if (filters.areaId && filters.areaId !== "all") {
+    shorelines = shorelines.filter((sl) => sl.areaId === filters.areaId);
+  }
+  if (filters.shorelineIds && Array.isArray(filters.shorelineIds) && filters.shorelineIds.length > 0) {
+    shorelines = shorelines.filter((sl) => filters.shorelineIds.includes(sl.id));
+  }
+
+  const visibleAreaIds = shorelines.map((s) => s.areaId);
+  let areas = data.areas;
+  if (filters.areaId && filters.areaId !== "all") {
+    areas = areas.filter((a) => a.id === filters.areaId);
+  } else if (filters.shorelineIds && Array.isArray(filters.shorelineIds) && filters.shorelineIds.length > 0) {
+    areas = areas.filter((a) => visibleAreaIds.includes(a.id));
+  }
+
   return {
     month: monthList[monthIdx],
     monthIdx: monthIdx,
     realIdx: realIdx,
     shorelines: shorelines,
-    vegetation: generateVegetationData(data.shorelines, realIdx),
-    tourist: generateTouristData(data.areas, realIdx),
+    areas: areas,
+    allAreas: data.areas,
+    allShorelines: data.shorelines,
+    vegetation: generateVegetationData(data.shorelines, data.areas, realIdx),
+    tourist: generateTouristData(areas, realIdx),
+    allTourist: generateTouristData(data.areas, realIdx),
     alerts: generateAlerts(data.shorelines, data.areas, realIdx),
     electricity: (range === 1 ? data.electricity1 : data.electricity3).history[
       monthIdx
     ],
+    filters: filters,
   };
 }
 
@@ -505,9 +741,13 @@ window.DataManager = {
   generateDemoData,
   loadUIState,
   saveUIState,
+  loadFavoriteViews,
+  saveFavoriteViews,
   getSnapshotAtMonth,
   generateAlerts,
   TARGET_THRESHOLDS,
   EFFECT_TEXT,
   EFFECT_LEVELS,
+  THEMES,
+  STAGE_NAMES,
 };
