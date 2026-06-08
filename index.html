@@ -4,8 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>和美海岛生态修复成效大屏</title>
-    <link rel="stylesheet" href="styles.css" />
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script type="module" src="/src/main.js"></script>
   </head>
   <body>
     <div class="dashboard">
@@ -21,9 +20,7 @@
           <div class="header-center">
             <h1 class="main-title">和美海岛生态修复成效大屏</h1>
             <div class="subtitle-carousel">
-              <span id="subtitle" class="subtitle active"
-                >岸线修复 · 重塑黄金海岸</span
-              >
+              <span id="subtitle" class="subtitle active">岸线修复 · 重塑黄金海岸</span>
               <span class="subtitle">植被恢复 · 构建生态屏障</span>
               <span class="subtitle">文旅产业 · 赋能海岛振兴</span>
               <span class="subtitle">绿色能源 · 点亮蔚蓝未来</span>
@@ -43,10 +40,18 @@
           <span class="filter-label">主题筛选</span>
           <div class="filter-theme-chips" id="themeChips">
             <button class="theme-chip active" data-theme="all">全部</button>
-            <button class="theme-chip" data-theme="shoreline" style="--chip-color:#00e5cc;">岸线修复</button>
-            <button class="theme-chip" data-theme="vegetation" style="--chip-color:#66bb6a;">植被恢复</button>
-            <button class="theme-chip" data-theme="tourism" style="--chip-color:#ffb74d;">文旅产业</button>
-            <button class="theme-chip" data-theme="greenenergy" style="--chip-color:#ab47bc;">绿色能源</button>
+            <button class="theme-chip" data-theme="shoreline" style="--chip-color: #00e5cc">
+              岸线修复
+            </button>
+            <button class="theme-chip" data-theme="vegetation" style="--chip-color: #66bb6a">
+              植被恢复
+            </button>
+            <button class="theme-chip" data-theme="tourism" style="--chip-color: #ffb74d">
+              文旅产业
+            </button>
+            <button class="theme-chip" data-theme="greenenergy" style="--chip-color: #ab47bc">
+              绿色能源
+            </button>
           </div>
         </div>
         <div class="filter-group">
@@ -65,7 +70,9 @@
         </div>
         <div class="filter-reset-group">
           <span id="filterActiveBadge" class="map-filter-badge"></span>
-          <button id="clearHighlightBtn" class="filter-reset-btn hidden" style="margin-right:8px;">✕ 取消聚焦</button>
+          <button id="clearHighlightBtn" class="filter-reset-btn hidden" style="margin-right: 8px">
+            ✕ 取消聚焦
+          </button>
           <button id="resetFilterBtn" class="filter-reset-btn">重置筛选</button>
         </div>
       </div>
@@ -97,9 +104,7 @@
               <div class="electricity-display">
                 <div class="electricity-icon">⚡</div>
                 <div class="electricity-value">
-                  <span id="electricityNumber" class="electricity-number"
-                    >0</span
-                  >
+                  <span id="electricityNumber" class="electricity-number">0</span>
                   <span class="electricity-unit">万 kWh</span>
                 </div>
                 <div class="electricity-label">累计输出</div>
@@ -118,11 +123,7 @@
               <span class="map-title">大陈岛生态修复分布示意</span>
               <span id="mapFilterBadge" class="map-filter-badge"></span>
               <div class="map-header-actions">
-                <button
-                  id="compareBtn"
-                  class="map-action-btn"
-                  title="选择两个岸段进行对比"
-                >
+                <button id="compareBtn" class="map-action-btn" title="选择两个岸段进行对比">
                   <span class="action-icon">⚖</span> 岸段对比
                 </button>
                 <div class="map-legend">
@@ -171,28 +172,18 @@
               <div class="timeline-title">
                 <span class="timeline-icon">⏱</span>
                 修复进展时间轴
-                <span id="timelineCurrentMonth" class="timeline-current-month"
-                  >—</span
-                >
+                <span id="timelineCurrentMonth" class="timeline-current-month">—</span>
               </div>
               <div class="timeline-controls">
-                <button id="prevMonthBtn" class="tl-btn" title="上一月">
-                  ◀
-                </button>
-                <button id="playBtn" class="tl-btn tl-play" title="播放/暂停">
-                  ▶
-                </button>
-                <button id="nextMonthBtn" class="tl-btn" title="下一月">
-                  ▶
-                </button>
+                <button id="prevMonthBtn" class="tl-btn" title="上一月">◀</button>
+                <button id="playBtn" class="tl-btn tl-play" title="播放/暂停">▶</button>
+                <button id="nextMonthBtn" class="tl-btn" title="下一月">▶</button>
                 <div class="tl-speed">
                   <button class="speed-btn active" data-speed="800">1x</button>
                   <button class="speed-btn" data-speed="400">2x</button>
                   <button class="speed-btn" data-speed="200">4x</button>
                 </div>
-                <button id="resetTimelineBtn" class="tl-btn" title="回到最新">
-                  ⟲
-                </button>
+                <button id="resetTimelineBtn" class="tl-btn" title="回到最新">⟲</button>
               </div>
             </div>
             <div class="timeline-track-wrap">
@@ -201,9 +192,7 @@
                 <div id="timelineTicks" class="timeline-ticks"></div>
                 <div id="timelineHandle" class="timeline-handle">
                   <div class="timeline-handle-inner"></div>
-                  <div id="timelineHandleLabel" class="timeline-handle-label">
-                    2024-01
-                  </div>
+                  <div id="timelineHandleLabel" class="timeline-handle-label">2024-01</div>
                 </div>
               </div>
             </div>
@@ -240,9 +229,7 @@
                   </select>
                 </div>
               </div>
-              <button id="openCompareBtn" class="compare-open-btn">
-                查看对比曲线
-              </button>
+              <button id="openCompareBtn" class="compare-open-btn">查看对比曲线</button>
             </div>
           </div>
           <div class="card card-tourist">
@@ -271,12 +258,10 @@
         <div class="modal-header">
           <h2 id="modalTitle">岸段修复工程明细</h2>
           <div class="modal-header-actions">
-            <button id="favoriteShorelineBtn" class="modal-action-btn" title="收藏/取消收藏该岸段">☆ 收藏</button>
-            <button
-              id="addToCompareBtn"
-              class="modal-action-btn"
-              title="加入对比"
-            >
+            <button id="favoriteShorelineBtn" class="modal-action-btn" title="收藏/取消收藏该岸段">
+              ☆ 收藏
+            </button>
+            <button id="addToCompareBtn" class="modal-action-btn" title="加入对比">
               ⚖ 加入对比
             </button>
             <button class="modal-close" id="modalClose">×</button>
@@ -291,7 +276,9 @@
         <div class="modal-header">
           <h2 id="projectModalTitle">工程阶段与补砂批次明细</h2>
           <div class="modal-header-actions">
-            <button id="projectBackBtn" class="modal-action-btn" title="返回岸段详情">← 返回</button>
+            <button id="projectBackBtn" class="modal-action-btn" title="返回岸段详情">
+              ← 返回
+            </button>
             <button class="modal-close" id="projectModalClose">×</button>
           </div>
         </div>
@@ -339,11 +326,22 @@
         <div class="modal-body">
           <div class="save-view-form">
             <label class="save-view-label">视图名称</label>
-            <input type="text" id="viewNameInput" class="save-view-input" placeholder="输入视图名称，如：重点关注岸段" maxlength="20">
+            <input
+              type="text"
+              id="viewNameInput"
+              class="save-view-input"
+              placeholder="输入视图名称，如：重点关注岸段"
+              maxlength="20"
+            />
             <label class="save-view-label">说明（可选）</label>
-            <textarea id="viewDescInput" class="save-view-textarea" placeholder="简要说明这个视图关注的范围" maxlength="100"></textarea>
+            <textarea
+              id="viewDescInput"
+              class="save-view-textarea"
+              placeholder="简要说明这个视图关注的范围"
+              maxlength="100"
+            ></textarea>
             <label class="save-view-checkbox-row">
-              <input type="checkbox" id="defaultViewCheck">
+              <input type="checkbox" id="defaultViewCheck" />
               <span>设为默认启动视图</span>
             </label>
             <div class="save-view-actions">
@@ -354,8 +352,5 @@
         </div>
       </div>
     </div>
-
-    <script src="data.js"></script>
-    <script src="main.js"></script>
   </body>
 </html>

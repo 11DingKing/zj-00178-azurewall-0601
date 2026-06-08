@@ -9,17 +9,11 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 body {
-  background: linear-gradient(
-    135deg,
-    #0a1628 0%,
-    #0d2847 30%,
-    #0e4559 60%,
-    #0a5c5c 100%
-  );
+  background: linear-gradient(135deg, #0a1628 0%, #0d2847 30%, #0e4559 60%, #0a5c5c 100%);
   color: #e0f7fa;
 }
 
@@ -32,23 +26,15 @@ body {
 }
 
 .dashboard::before {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
   background:
-    radial-gradient(
-      ellipse at 20% 20%,
-      rgba(0, 255, 200, 0.08) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      ellipse at 80% 80%,
-      rgba(0, 180, 255, 0.08) 0%,
-      transparent 50%
-    );
+    radial-gradient(ellipse at 20% 20%, rgba(0, 255, 200, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 80%, rgba(0, 180, 255, 0.08) 0%, transparent 50%);
   pointer-events: none;
   z-index: 0;
 }
@@ -67,11 +53,7 @@ body {
   right: 0;
   bottom: 0;
   background:
-    linear-gradient(
-      180deg,
-      rgba(0, 80, 100, 0.8) 0%,
-      rgba(0, 40, 80, 0.4) 100%
-    ),
+    linear-gradient(180deg, rgba(0, 80, 100, 0.8) 0%, rgba(0, 40, 80, 0.4) 100%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 100'%3E%3Cpath d='M0,60 Q150,20 300,50 T600,40 T900,55 T1200,45 L1200,100 L0,100 Z' fill='rgba(0,150,136,0.15)'/%3E%3Cpath d='M0,70 Q200,40 400,60 T800,55 T1200,65 L1200,100 L0,100 Z' fill='rgba(0,188,212,0.1)'/%3E%3C/svg%3E");
   background-size: cover;
   border-bottom: 1px solid rgba(0, 255, 200, 0.2);
@@ -152,7 +134,7 @@ body {
 .time-display span {
   font-size: 14px;
   color: #80cbc4;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
 }
 
 .time-range-switch {
@@ -175,11 +157,7 @@ body {
 }
 
 .range-btn.active {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.4) 0%,
-    rgba(0, 150, 200, 0.4) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.4) 0%, rgba(0, 150, 200, 0.4) 100%);
   color: #ffffff;
   box-shadow: inset 0 0 15px rgba(0, 255, 200, 0.2);
 }
@@ -212,11 +190,7 @@ body {
 }
 
 .card {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 60, 80, 0.5) 0%,
-    rgba(0, 40, 70, 0.6) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 60, 80, 0.5) 0%, rgba(0, 40, 70, 0.6) 100%);
   border: 1px solid rgba(0, 255, 200, 0.15);
   border-radius: 10px;
   display: flex;
@@ -226,7 +200,7 @@ body {
 }
 
 .card::before {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
@@ -253,7 +227,7 @@ body {
 }
 
 .card-title::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   top: 50%;
@@ -377,7 +351,7 @@ body {
 .electricity-number {
   font-size: 44px;
   font-weight: 700;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   background: linear-gradient(180deg, #ffeb3b 0%, #ff9800 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -418,11 +392,7 @@ body {
 
 .map-container {
   flex: 1;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 60, 80, 0.4) 0%,
-    rgba(0, 40, 70, 0.5) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 60, 80, 0.4) 0%, rgba(0, 40, 70, 0.5) 100%);
   border: 1px solid rgba(0, 255, 200, 0.15);
   border-radius: 10px;
   display: flex;
@@ -432,7 +402,7 @@ body {
 }
 
 .map-container::before {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
@@ -459,7 +429,7 @@ body {
 }
 
 .map-title::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   top: 50%;
@@ -530,7 +500,7 @@ body {
 .stat-value {
   font-size: 28px;
   font-weight: 700;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   background: linear-gradient(180deg, #ffffff 0%, #00e5cc 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -566,11 +536,7 @@ body {
   width: 700px;
   max-width: 90vw;
   max-height: 80vh;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 60, 80, 0.95) 0%,
-    rgba(0, 30, 60, 0.98) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 60, 80, 0.95) 0%, rgba(0, 30, 60, 0.98) 100%);
   border: 1px solid rgba(0, 255, 200, 0.3);
   border-radius: 12px;
   display: flex;
@@ -668,7 +634,7 @@ body {
   font-size: 18px;
   font-weight: 600;
   color: #ffffff;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
 }
 
 .detail-value.highlight {
@@ -685,7 +651,7 @@ body {
 }
 
 .timeline::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 8px;
   top: 6px;
@@ -700,7 +666,7 @@ body {
 }
 
 .timeline-item::before {
-  content: "";
+  content: '';
   position: absolute;
   left: -20px;
   top: 12px;
@@ -736,11 +702,7 @@ body {
 }
 
 .map-action-btn {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.25) 0%,
-    rgba(0, 150, 200, 0.25) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.25) 0%, rgba(0, 150, 200, 0.25) 100%);
   border: 1px solid rgba(0, 255, 200, 0.35);
   color: #e0f7fa;
   padding: 6px 14px;
@@ -756,11 +718,7 @@ body {
 }
 
 .map-action-btn:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.45) 0%,
-    rgba(0, 150, 200, 0.45) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.45) 0%, rgba(0, 150, 200, 0.45) 100%);
   box-shadow: 0 0 12px rgba(0, 255, 200, 0.3);
 }
 
@@ -769,11 +727,7 @@ body {
 }
 
 .timeline-container {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 60, 80, 0.5) 0%,
-    rgba(0, 40, 70, 0.6) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 60, 80, 0.5) 0%, rgba(0, 40, 70, 0.6) 100%);
   border: 1px solid rgba(0, 255, 200, 0.15);
   border-radius: 10px;
   padding: 14px 24px;
@@ -783,7 +737,7 @@ body {
 }
 
 .timeline-container::before {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
@@ -815,17 +769,13 @@ body {
 }
 
 .timeline-current-month {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 229, 204, 0.25),
-    rgba(66, 165, 245, 0.25)
-  );
+  background: linear-gradient(135deg, rgba(0, 229, 204, 0.25), rgba(66, 165, 245, 0.25));
   border: 1px solid rgba(0, 255, 200, 0.4);
   padding: 3px 12px;
   border-radius: 4px;
   font-size: 14px;
   color: #00e5cc;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   font-weight: bold;
   letter-spacing: 1px;
 }
@@ -860,11 +810,7 @@ body {
 
 .tl-btn.tl-play {
   width: 40px;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.4) 0%,
-    rgba(66, 165, 245, 0.4) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.4) 0%, rgba(66, 165, 245, 0.4) 100%);
   color: #ffffff;
   border-color: rgba(0, 255, 200, 0.5);
 }
@@ -874,11 +820,7 @@ body {
 }
 
 .tl-btn.tl-play.playing {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 152, 0, 0.4) 0%,
-    rgba(239, 83, 80, 0.4) 100%
-  );
+  background: linear-gradient(135deg, rgba(255, 152, 0, 0.4) 0%, rgba(239, 83, 80, 0.4) 100%);
   border-color: rgba(255, 167, 38, 0.5);
 }
 
@@ -906,11 +848,7 @@ body {
 }
 
 .speed-btn.active {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.35),
-    rgba(66, 165, 245, 0.35)
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.35), rgba(66, 165, 245, 0.35));
   color: #ffffff;
 }
 
@@ -966,7 +904,7 @@ body {
   font-size: 10px;
   color: #80cbc4;
   white-space: nowrap;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
 }
 
 .timeline-tick.major {
@@ -1005,24 +943,20 @@ body {
   top: -30px;
   left: 50%;
   transform: translateX(-50%);
-  background: linear-gradient(
-    135deg,
-    rgba(0, 229, 204, 0.95),
-    rgba(66, 165, 245, 0.95)
-  );
+  background: linear-gradient(135deg, rgba(0, 229, 204, 0.95), rgba(66, 165, 245, 0.95));
   color: #ffffff;
   padding: 3px 10px;
   border-radius: 4px;
   font-size: 12px;
   font-weight: bold;
   white-space: nowrap;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .timeline-handle-label::after {
-  content: "";
+  content: '';
   position: absolute;
   bottom: -5px;
   left: 50%;
@@ -1130,7 +1064,7 @@ body {
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
 }
 
 .alert-item-value {
@@ -1229,11 +1163,7 @@ body {
 
 .compare-open-btn {
   width: 100%;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.4) 0%,
-    rgba(66, 165, 245, 0.4) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.4) 0%, rgba(66, 165, 245, 0.4) 100%);
   border: 1px solid rgba(0, 255, 200, 0.45);
   color: #ffffff;
   padding: 7px 14px;
@@ -1258,11 +1188,7 @@ body {
 }
 
 .modal-action-btn {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 200, 180, 0.35) 0%,
-    rgba(66, 165, 245, 0.35) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 200, 180, 0.35) 0%, rgba(66, 165, 245, 0.35) 100%);
   border: 1px solid rgba(0, 255, 200, 0.4);
   color: #e0f7fa;
   padding: 5px 12px;
@@ -1296,11 +1222,7 @@ body {
 }
 
 .compare-info-card {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 60, 80, 0.6) 0%,
-    rgba(0, 40, 70, 0.7) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 60, 80, 0.6) 0%, rgba(0, 40, 70, 0.7) 100%);
   border: 1px solid rgba(0, 255, 200, 0.25);
   border-radius: 10px;
   padding: 16px 20px;
@@ -1354,7 +1276,7 @@ body {
 .compare-info-metric-value {
   font-size: 18px;
   font-weight: bold;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   color: #00e5cc;
 }
 
@@ -1446,11 +1368,7 @@ body {
   align-items: center;
   gap: 20px;
   padding: 10px 30px 14px;
-  background: linear-gradient(
-    180deg,
-    rgba(0, 40, 70, 0.5) 0%,
-    rgba(0, 30, 60, 0.25) 100%
-  );
+  background: linear-gradient(180deg, rgba(0, 40, 70, 0.5) 0%, rgba(0, 30, 60, 0.25) 100%);
   border-top: 1px solid rgba(0, 255, 200, 0.1);
   border-bottom: 1px solid rgba(0, 255, 200, 0.12);
   flex-wrap: wrap;
@@ -1542,11 +1460,7 @@ body {
 
 .favorite-action-btn {
   padding: 7px 12px;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 183, 77, 0.25) 0%,
-    rgba(255, 152, 0, 0.25) 100%
-  );
+  background: linear-gradient(135deg, rgba(255, 183, 77, 0.25) 0%, rgba(255, 152, 0, 0.25) 100%);
   border: 1px solid rgba(255, 183, 77, 0.4);
   color: #ffcc80;
   border-radius: 6px;
@@ -1558,11 +1472,7 @@ body {
 }
 
 .favorite-action-btn:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 183, 77, 0.45) 0%,
-    rgba(255, 152, 0, 0.45) 100%
-  );
+  background: linear-gradient(135deg, rgba(255, 183, 77, 0.45) 0%, rgba(255, 152, 0, 0.45) 100%);
   color: #ffffff;
   box-shadow: 0 0 10px rgba(255, 183, 77, 0.35);
 }
@@ -1755,7 +1665,7 @@ body {
 .stage-progress-label {
   font-size: 12px;
   color: #b2dfdb;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   text-align: right;
 }
 
@@ -1808,7 +1718,7 @@ body {
 .sand-summary-value {
   font-size: 20px;
   font-weight: bold;
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
   color: #ffb74d;
 }
 
@@ -1833,7 +1743,7 @@ body {
   padding: 9px 12px;
   color: #e0f7fa;
   border-bottom: 1px solid rgba(0, 255, 200, 0.08);
-  font-family: "Courier New", monospace;
+  font-family: 'Courier New', monospace;
 }
 
 .batch-table tbody tr:hover {
@@ -1868,11 +1778,7 @@ body {
 
 .drill-btn {
   padding: 10px 28px;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 229, 204, 0.35) 0%,
-    rgba(66, 165, 245, 0.35) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 229, 204, 0.35) 0%, rgba(66, 165, 245, 0.35) 100%);
   border: 1px solid rgba(0, 255, 200, 0.5);
   color: #ffffff;
   border-radius: 8px;
@@ -1888,11 +1794,7 @@ body {
 }
 
 .drill-btn:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 229, 204, 0.55) 0%,
-    rgba(66, 165, 245, 0.55) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 229, 204, 0.55) 0%, rgba(66, 165, 245, 0.55) 100%);
   box-shadow: 0 0 18px rgba(0, 255, 200, 0.4);
   transform: translateY(-1px);
 }
@@ -2119,7 +2021,7 @@ body {
   user-select: none;
 }
 
-.save-view-checkbox-row input[type="checkbox"] {
+.save-view-checkbox-row input[type='checkbox'] {
   width: 16px;
   height: 16px;
   accent-color: #00e5cc;
@@ -2147,11 +2049,7 @@ body {
 }
 
 .btn-primary {
-  background: linear-gradient(
-    135deg,
-    rgba(0, 229, 204, 0.5) 0%,
-    rgba(66, 165, 245, 0.5) 100%
-  );
+  background: linear-gradient(135deg, rgba(0, 229, 204, 0.5) 0%, rgba(66, 165, 245, 0.5) 100%);
   border-color: rgba(0, 255, 200, 0.5);
   color: #ffffff;
 }
@@ -2174,11 +2072,7 @@ body {
 }
 
 .modal-action-btn.favorited {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 183, 77, 0.5) 0%,
-    rgba(255, 152, 0, 0.5) 100%
-  );
+  background: linear-gradient(135deg, rgba(255, 183, 77, 0.5) 0%, rgba(255, 152, 0, 0.5) 100%);
   border-color: rgba(255, 183, 77, 0.6);
   color: #ffffff;
 }
